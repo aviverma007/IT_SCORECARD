@@ -1,0 +1,14 @@
+/* Starts the API (:4000) and the Vite dev server (:5173) together. Works on Windows, macOS and Linux. */
+import { spawn } from "node:child_process";
+const run = (name, dir, color) => {
+  const p = spawn("npm", ["run", "dev"], { cwd: dir, shell: true, env: process.env });
+  const tag = `\x1b[${color}m[${name}]\x1b[0m `;
+  const out = (d) => process.stdout.write(d.toString().split("\n").filter(Boolean).map((l) => tag + l).join("\n") + "\n");
+  p.stdout.on("data", out); p.stderr.on("data", out);
+  p.on("exit", (c) => { console.log(`${tag}stopped (${c})`); process.exit(c ?? 0); });
+  return p;
+};
+const procs = [run("api", "backend", 36), run("web", "frontend", 32)];
+const stop = () => { for (const p of procs) p.kill(); process.exit(0); };
+process.on("SIGINT", stop); process.on("SIGTERM", stop);
+console.log("\nOpen http://localhost:5173  (API on http://localhost:4000)\n");

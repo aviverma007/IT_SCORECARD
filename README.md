@@ -22,29 +22,29 @@ plus an **Edit** mode on every page (add / edit / delete records, Excel import &
   Design merges the two reference dashboards: Fernly's sidebar, cards, gauge and rising titles, plus Corbel's pastel KPI tiles, segmented pills and slide-out drill-down sheet.
 - **backend/**: Node 20 + Express + `mssql`. Every tab is a "collection" stored as JSON rows in `dbo.ScorecardRecords` (with an audit table and reporting views), so new columns from Excel / APIs need no migration.
 
-## Run locally
+## Quick start (any laptop)
+
+Needs **Node.js 22 LTS** (or 20.19+) and Git.
 
 ```bash
-# 1. database (once)
-cd backend && cp .env.example .env   # fill SQL_* (and Zoho / ZALR / Snipe-IT when ready)
-npm install && npm run db:init
-
-# 2. API
-npm run dev                           # http://localhost:4000
-
-# 3. frontend
-cd ../frontend && npm install && npm run dev   # http://localhost:5173 (proxies /api to :4000)
+git clone https://github.com/aviverma007/IT_SCORECARD.git
+cd IT_SCORECARD
+npm run setup        # installs frontend + backend
+npm run dev          # API on :4000 + screens on http://localhost:5173
 ```
 
-Without the API (or with the DB down) the frontend still runs on built-in sample data and saves edits in the browser.
-The sidebar shows which mode you're in.
+It works straight away on sample data (sidebar shows "Preview: sample data").
+To save to SQL Server: copy `backend/.env.example` to `backend/.env`, fill `SQL_*`, run `npm run db:init`, restart `npm run dev`; the sidebar turns to "Live: SQL Server".
 
-## Production (single port, IIS / PM2 friendly)
+Every KPI tile is clickable (**View details**) and opens a drill-down; chart bars, donut slices and rows drill down too.
+
+## Hosting
 
 ```bash
-cd frontend && npm run build          # creates frontend/dist
-cd ../backend && npm start            # serves the API and frontend/dist on PORT
+npm run build && npm start     # screens + API on one port (4000)
 ```
+
+Full server guide (PM2, firewall, IIS URL, updates, troubleshooting): **[DEPLOY.md](DEPLOY.md)**.
 
 ## Connecting the data
 

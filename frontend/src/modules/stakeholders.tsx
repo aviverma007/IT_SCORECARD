@@ -44,6 +44,7 @@ export default function StakeholdersView() {
   const [period, setPeriod] = useState<Period>(() => periodRange("fytd"));
   const [selId, setSelId] = useState<string | null>(null);
   const [drill, setDrill] = useState<{ title: string; rows: Requirement[] } | null>(null);
+  const [mDrill, setMDrill] = useState<{ title: string; rows: Meeting[]; byDept?: boolean } | null>(null);
   const [editM, setEditM] = useState<Meeting | null>(null);
   const [addM, setAddM] = useState(false);
   const [editR, setEditR] = useState<Requirement | null>(null);
@@ -75,8 +76,8 @@ export default function StakeholdersView() {
         <Select label="Requirement status" value={status} onChange={setStatus} options={[{ value: "All", label: "All requirement statuses" }, ...RS]} />
       </FilterBar>
       <KpiRow cols={6}>
-        <KpiTile tone="hero" icon={Handshake} label="Meetings held" value={ms.length} sub={`${new Set(ms.map((m) => m.application)).size} applications`} onClick={() => setTab("meetings")} />
-        <KpiTile tone="sky" icon={Users} label="Departments met" value={new Set(ms.map((m) => m.department)).size} onClick={() => setDrill({ title: "All requirements", rows: allR })} />
+        <KpiTile tone="hero" icon={Handshake} label="Meetings held" value={ms.length} sub={`${new Set(ms.map((m) => m.application)).size} applications`} onClick={() => setMDrill({ title: "Meetings held", rows: ms })} />
+        <KpiTile tone="sky" icon={Users} label="Departments met" value={new Set(ms.map((m) => m.department)).size} sub={`${new Set(ms.map((m) => m.stakeholders)).size} stakeholder groups`} onClick={() => setMDrill({ title: "Meetings by department", rows: [...ms].sort((a, b) => a.department.localeCompare(b.department)), byDept: true })} />
         <KpiTile tone="lilac" icon={Activity} label="Requirements raised" value={allR.length} sub={`${(allR.length / Math.max(1, ms.length)).toFixed(1)} per meeting`} onClick={() => setDrill({ title: "All requirements", rows: allR })} />
         <KpiTile tone="mint" icon={CircleCheck} label="Sorted" value={(done.length / Math.max(1, allR.length)) * 100} format={(n) => pct(n)} sub={`${done.length} of ${allR.length} done`} onClick={() => setDrill({ title: "Sorted requirements", rows: done })} />
         <KpiTile tone="coral" icon={Clock} label="Pending" value={pending.length} sub={`${pending.filter((r) => -daysTo(r.raisedOn) > 30).length} older than 30 days`} onClick={() => setDrill({ title: "Pending requirements", rows: [...pending].sort((a, b) => a.raisedOn.localeCompare(b.raisedOn)) })} />
@@ -115,6 +116,16 @@ export default function StakeholdersView() {
       ) : (
         <Panel title="Requirements" sub={`${rs.length} requirements`}><DataTable fields={rFields} rows={rs} edit={edit} onEdit={setEditR} onRow={(r) => setSelId(r.meetingId)} /></Panel>
       )}
+      <Sheet open={!!mDrill} onClose={() => setMDrill(null)} title={mDrill?.title ?? ""} sub={mDrill && `${mDrill.rows.length} meetings`} wide>
+        {mDrill && (mDrill.byDept
+          ? Object.entries(mDrill.rows.reduce<Record<string, Meeting[]>>((g, m) => ((g[m.department] ??= []).push(m), g), {})).map(([d, list]) => (
+              <section key={d} className="grid gap-2">
+                <h3 className="text-[14px] font-semibold">{d} <span className="font-normal text-faint">· {list.length} meetings · {reqs.rows.filter((r) => list.some((m) => m.id === r.meetingId)).length} requirements</span></h3>
+                <DataTable fields={mFields} rows={list} dense search={false} onRow={(m) => { setMDrill(null); setSelId(m.id); }} />
+              </section>
+            ))
+          : <DataTable fields={mFields} rows={mDrill.rows} dense onRow={(m) => { setMDrill(null); setSelId(m.id); }} />)}
+      </Sheet>
       <Sheet open={!!drill} onClose={() => setDrill(null)} title={drill?.title ?? ""} sub={drill && `${drill.rows.length} requirements`} wide>
         {drill && <DataTable fields={rFields} rows={drill.rows} dense onRow={(r) => { setDrill(null); setSelId(r.meetingId); }} />}
       </Sheet>
