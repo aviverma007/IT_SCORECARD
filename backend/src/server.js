@@ -1,0 +1,60 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import cors from "cors";
+import cron from "node-cron";
+import "dotenv/config";
+import { dbOk } from "./db.js";
+import * as repo from "./repo.js";
+import { SYNCS } from "./sync.js";
+
+const app = express();
+app.use(cors({ origin: process.env.CORS_ORIGIN?.split(",") ?? true }));
+app.use(express.json({ limit: "25mb" }));
+
+const user = (req) => req.header("x-user") ?? null;
+const guard = (req, res, next) => {
+  if (!process.env.API_KEY || req.header("x-api-key") === process.env.API_KEY) return next();
+  res.status(401).json({ error: "Missing or wrong x-api-key" });
+};
+const mod = (req, res, next) => (repo.MODULES.has(req.params.module) ? next() : res.status(404).json({ error: `Unknown module ${req.params.module}` }));
+const wrap = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ error: e.message }); });
+
+app.get("/api/health", wrap(async (_req, res) => res.json({ ok: await dbOk(), time: new Date().toISOString() })));
+
+app.get("/api/data/:module", mod, wrap(async (req, res) => res.json(await repo.list(req.params.module))));
+app.put("/api/data/:module/:id", guard, mod, wrap(async (req, res) => {
+  const row = { ...req.body, id: req.params.id };
+  res.json(await repo.upsert(req.params.module, row, { user: user(req) }));
+}));
+app.delete("/api/data/:module/:id", guard, mod, wrap(async (req, res) => { await repo.remove(req.params.module, req.params.id, { user: user(req) }); res.json({ ok: true }); }));
+app.post("/api/data/:module/bulk", guard, mod, wrap(async (req, res) => {
+  const { rows = [], mode = "append" } = req.body ?? {};
+  if (!Array.isArray(rows) || rows.some((r) => !r?.id)) return res.status(400).json({ error: "rows must be an array of objects with id" });
+  res.json({ count: await repo.bulk(req.params.module, rows, { mode, source: "excel", user: user(req) }) });
+}));
+
+app.post("/api/sync/:source", guard, wrap(async (req, res) => {
+  const fn = SYNCS[req.params.source];
+  if (!fn) return res.status(404).json({ error: "Unknown source" });
+  res.json({ count: await fn() });
+}));
+
+// Serve the built frontend from the same port in production
+const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/dist");
+app.use(express.static(dist));
+app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dist, "index.html"), (e) => e && res.status(404).end()));
+
+// Scheduled syncs (only for sources that are configured)
+const schedule = (expr, name, enabled) => {
+  if (!enabled || !expr) return;
+  cron.schedule(expr, () => SYNCS[name]().then((n) => console.log(`[sync] ${name}: ${n}`)).catch((e) => console.error(`[sync] ${name} failed:`, e.message)));
+  console.log(`[sync] ${name} scheduled: ${expr}`);
+};
+schedule(process.env.ZOHO_CRON, "zoho", !!process.env.ZOHO_REFRESH_TOKEN);
+schedule(process.env.ZALR_CRON, "zalr-budget", !!process.env.ZALR_BASE_URL);
+schedule(process.env.ZALR_CRON, "zalr-vendors", !!process.env.ZALR_BASE_URL);
+schedule(process.env.ASSETS_CRON, "assets", !!process.env.SNIPEIT_TOKEN);
+
+const port = Number(process.env.PORT ?? 4000);
+app.listen(port, () => console.log(`IT Scorecard API on http://localhost:${port}`));
