@@ -97,20 +97,7 @@ export function Segmented<T extends string>({ items, value, onChange, label, cou
   );
 }
 
-export function Select({ label, value, onChange, options, className }: {
-  label: string; value: string; onChange: (v: string) => void; options: (string | { value: string; label: string })[]; className?: string;
-}) {
-  return (
-    <label className={cn("relative inline-flex min-w-0 items-center", className)}>
-      <span className="sr-only">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full min-w-[140px] appearance-none rounded-full border-0 bg-card pl-3.5 pr-8 text-[13px] font-semibold text-fg shadow-[inset_0_0_0_1.5px_var(--line-2)] outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent-600)]">
-        {options.map((o) => { const v = typeof o === "string" ? o : o.value; const l = typeof o === "string" ? o : o.label; return <option key={v} value={v}>{l}</option>; })}
-      </select>
-      <svg className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-    </label>
-  );
-}
+export { Select } from "./select";
 
 export function Avatar({ name, size = 30 }: { name: string; size?: number }) {
   let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;

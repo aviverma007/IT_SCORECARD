@@ -136,18 +136,21 @@ export default function SlaView() {
   /* open tickets are a backlog: count every ticket open right now, whatever its created date (other filters still apply) */
   const backlog = useMemo(() => withStream.filter((x) => isOpen(x.t) && pass(x)).map(({ t }) => t), [withStream, stream, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
   const view = useMemo(() => (status === "open" ? backlog : byStatus(status, scoped)), [status, scoped, backlog]);
+  /* the status toggle narrows the dropdowns and type counts too: Open = every open ticket (any date), others = in period */
+  const statusOk = (t: Ticket) => status === "all" || (status === "closed" ? isClosed(t) : status === "overdue" ? isOverdue(t) : isOpen(t));
+  const domain = useMemo(() => (status === "open" ? withStream : base).filter((x) => statusOk(x.t)), [status, withStream, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const facet = (f: Facet, key: (t: Ticket) => string, current: string, all: string, order?: string[]) => {
     const n = new Map<string, number>();
-    for (const x of base) if (pass(x, f)) { const k = key(x.t) || "—"; n.set(k, (n.get(k) ?? 0) + 1); }
+    for (const x of domain) if (pass(x, f)) { const k = key(x.t) || "—"; n.set(k, (n.get(k) ?? 0) + 1); }
     if (current !== "All" && !n.has(current)) n.set(current, 0);
     const keys = [...n.keys()].sort((a, b) => (order ? (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) : 0) || (n.get(b)! - n.get(a)!) || a.localeCompare(b));
     const total = [...n.values()].reduce((a, b) => a + b, 0);
     return [{ value: "All", label: `${all} · ${total.toLocaleString("en-IN")}` }, ...keys.map((k) => ({ value: k, label: `${k} · ${n.get(k)!.toLocaleString("en-IN")}` }))];
   };
   const streamCounts = useMemo(() => {
-    const rows = base.filter((x) => pass(x, "stream"));
+    const rows = domain.filter((x) => pass(x, "stream"));
     return { all: rows.length, Application: rows.filter((x) => x.s === "Application").length, Infra: rows.filter((x) => x.s === "Infra").length, Unclassified: rows.filter((x) => x.s === "Unclassified").length };
-  }, [base, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [domain, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closed = scoped.filter(isClosed);
   const closedSla = closed.filter(hasSla);
