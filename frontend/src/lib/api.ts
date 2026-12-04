@@ -42,7 +42,16 @@ export const api = {
   bulk: <T>(key: string, rows: T[], mode: "append" | "replace") => call<{ count: number }>(`/data/${key}/bulk`, { method: "POST", body: JSON.stringify({ rows, mode }) }),
   sync: (source: "tickets" | "zalr-budget" | "zalr-vendors" | "assets") => call<{ count: number }>(`/sync/${source}`, { method: "POST" }),
   ticketStatus: () => call<TicketFeedStatus>("/tickets/status"),
+  zalrStatus: () => call<ZalrStatus>("/zalr/status"),
+  zalrSync: () => call<{ ok: boolean; changed?: boolean; error?: string }>("/sync/zalr-live", { method: "POST" }),
+  zalrFromSap: () => call<{ ok: boolean; message: string }>("/zalr/sap-refresh", { method: "POST" }),
 };
+
+export interface ZalrStatus {
+  enabled: boolean; live: boolean; everyMinutes: number; count: number; txns: number; asOn: string | null; loadId: number | string | null;
+  lastOk: string | null; lastCheck: string | null; error: string; syncing: boolean;
+  stats: { rows: number; summaryRows: number; poLines: number; postings: number; heads: string[] } | null;
+}
 
 export interface TicketFeedStatus {
   source: string; configured: boolean; everyMinutes?: number; count: number; total?: number; lastOk: string | null; lastFull?: string | null; lastRun: string | null; error: string;

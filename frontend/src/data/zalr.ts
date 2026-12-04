@@ -8,8 +8,15 @@ export const FY_MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"
 export const FY_NOW = (TODAY.getMonth() + 9) % 12;
 export const FY_LABEL = (() => { const y = TODAY.getMonth() >= 3 ? TODAY.getFullYear() : TODAY.getFullYear() - 1; return `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}`; })();
 
-export interface BudgetLine { id: string; category: string; glCode: string; costCenter: string; owner: string; budget: number; committed: number; actual: number; monthly: number[] }
-export interface Txn { id: string; category: string; poNo: string; vendor: string; date: string; description: string; amount: number; type: "PO" | "Invoice" }
+export interface BudgetLine {
+  id: string; category: string; glCode: string; costCenter: string; owner: string; budget: number; committed: number; actual: number; monthly: number[];
+  /* live from SAP ZALR: */ wbs?: string; company?: string; budgetHead?: string; purchasingGroup?: string; assigned?: number; available?: number;
+  budgetBasic?: number; actualBasic?: number; committedBasic?: number; monthlyBasic?: number[]; source?: string;
+}
+export interface Txn {
+  id: string; category: string; poNo: string; vendor: string; date: string; description: string; amount: number; type: "PO" | "Invoice" | "PO delivered" | "Non-PO actual";
+  /* live from SAP ZALR: */ wbs?: string; amountBasic?: number; delivered?: number; stillToDeliver?: number; docNo?: string; docType?: string; invoiceNo?: string; item?: string;
+}
 
 const CATS: [string, string, number, string][] = [
   ["Hardware – laptops & desktops", "620110", 9500000, "Vikas Yadav"],
