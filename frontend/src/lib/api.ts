@@ -6,16 +6,22 @@
  */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
 
-let online: boolean | null = null;
+export interface Health { ok: boolean; db: boolean; tickets: boolean }
+let health: Promise<Health> | null = null;
+export function apiHealth(): Promise<Health> {
+  health ??= (async () => {
+    try {
+      const r = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(3000) });
+      const j = r.ok ? await r.json() : null;
+      return { ok: j?.ok === true, db: j?.db ?? j?.ok === true, tickets: !!j?.tickets };
+    } catch {
+      return { ok: false, db: false, tickets: false };
+    }
+  })();
+  return health;
+}
 export async function apiOnline(): Promise<boolean> {
-  if (online !== null) return online;
-  try {
-    const r = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(2500) });
-    online = r.ok && (await r.json())?.ok === true;
-  } catch {
-    online = false;
-  }
-  return online;
+  return (await apiHealth()).ok;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -34,8 +40,14 @@ export const api = {
   upsert: <T extends { id: string }>(key: string, row: T) => call<T>(`/data/${key}/${encodeURIComponent(row.id)}`, { method: "PUT", body: JSON.stringify(row) }),
   remove: (key: string, id: string) => call<{ ok: true }>(`/data/${key}/${encodeURIComponent(id)}`, { method: "DELETE" }),
   bulk: <T>(key: string, rows: T[], mode: "append" | "replace") => call<{ count: number }>(`/data/${key}/bulk`, { method: "POST", body: JSON.stringify({ rows, mode }) }),
-  sync: (source: "zoho" | "zalr-budget" | "zalr-vendors" | "assets") => call<{ count: number }>(`/sync/${source}`, { method: "POST" }),
+  sync: (source: "tickets" | "zalr-budget" | "zalr-vendors" | "assets") => call<{ count: number }>(`/sync/${source}`, { method: "POST" }),
+  ticketStatus: () => call<TicketFeedStatus>("/tickets/status"),
 };
+
+export interface TicketFeedStatus {
+  source: string; configured: boolean; count: number; lastOk: string | null; lastRun: string | null; error: string;
+  helpdesk: { lastOk: string | null; total: number; error: string } | null;
+}
 
 export const local = {
   get<T>(key: string): T[] | null {

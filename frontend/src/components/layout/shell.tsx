@@ -45,7 +45,7 @@ function Nav({ tab, go }: { tab: TabId; go: (t: TabId) => void }) {
 }
 
 export function Shell() {
-  const { edit, setEdit, theme, setTheme, toasts, online } = useApp();
+  const { edit, setEdit, theme, setTheme, toasts, online, health } = useApp();
   const [tab, setTab] = useState<TabId>(() => {
     const h = window.location.hash.slice(1) as TabId;
     return TABS.some((t) => t.id === h) ? h : "sla";
@@ -76,9 +76,12 @@ export function Shell() {
       <Nav tab={tab} go={go} />
       <div className="mt-auto rounded-2xl bg-surface p-3 text-[12px] text-muted">
         <p className="flex items-center gap-1.5 font-semibold text-fg">
-          <span className={cn("h-2 w-2 rounded-full", online ? "bg-ok" : "bg-warn")} />{online ? "Live: SQL Server" : "Preview: sample data"}
+          <span className={cn("h-2 w-2 rounded-full", online && health.db ? "bg-ok" : online ? "bg-info" : "bg-warn")} />
+          {online && health.db ? "Live: SQL Server" : online ? "Live: server connected" : "Preview: sample data"}
         </p>
-        <p className="mt-1">{online ? "Edits are saved to the database." : "Edits save in this browser until the API is connected."}</p>
+        <p className="mt-1">
+          {online && health.db ? "Edits are saved to the database." : online ? `${health.tickets ? "Tickets are live. " : ""}SQL Server not connected yet: other tabs save in this browser.` : "Edits save in this browser until the server is running."}
+        </p>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, apiOnline, local } from "./api";
+import { api, apiHealth, local, type Health } from "./api";
 
 type Theme = "light" | "dark";
 interface AppCtx {
@@ -10,6 +10,7 @@ interface AppCtx {
   toast: (msg: string) => void;
   toasts: { id: number; msg: string }[];
   online: boolean;
+  health: Health;
 }
 const Ctx = createContext<AppCtx | null>(null);
 
@@ -19,8 +20,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try { return (localStorage.getItem("itsc:theme") as Theme) || "light"; } catch { return "light"; }
   });
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
-  const [online, setOnline] = useState(false);
-  useEffect(() => { void apiOnline().then(setOnline); }, []);
+  const [health, setHealth] = useState<Health>({ ok: false, db: false, tickets: false });
+  useEffect(() => { void apiHealth().then(setHealth); }, []);
+  const online = health.ok;
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     try { localStorage.setItem("itsc:theme", theme); } catch { /* ignore */ }
@@ -30,7 +32,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t, { id, msg }]);
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
   }, []);
-  const value = useMemo(() => ({ edit, setEdit, theme, setTheme, toast, toasts, online }), [edit, theme, toast, toasts, online]);
+  const value = useMemo(() => ({ edit, setEdit, theme, setTheme, toast, toasts, online, health }), [edit, theme, toast, toasts, online, health]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -47,18 +49,19 @@ export function useApp() {
 export function useCollection<T extends { id: string }>(key: string, seed: () => T[]) {
   const seedRef = useRef(seed);
   const [rows, setRows] = useState<T[]>(() => local.get<T>(key) ?? seedRef.current());
-  const [source, setSource] = useState<"sample" | "local" | "sql">(() => (local.get<T>(key) ? "local" : "sample"));
+  const [source, setSource] = useState<"sample" | "local" | "sql" | "live">(() => (local.get<T>(key) ? "local" : "sample"));
   const live = useRef(false);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      if (!(await apiOnline())) return;
+      if (!(await apiHealth()).ok) return;
       try {
         const r = await api.list<T>(key);
         if (!alive) return;
         live.current = true;
         if (r.length) { setRows(r); setSource("sql"); }
+        else if (key === "tickets" && (await apiHealth()).tickets) { setRows(r); setSource("live"); }
       } catch { /* keep local */ }
     })();
     return () => { alive = false; };

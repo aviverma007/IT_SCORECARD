@@ -2,14 +2,17 @@ import { TODAY, iso } from "@/lib/format";
 import { seeded } from "@/lib/utils";
 import { DEPARTMENTS, TECHNICIANS } from "./common";
 
-export type Priority = "Urgent" | "High" | "Medium" | "Low";
+/** ServiceDesk Plus priorities are mapped to these; anything else passes through (e.g. "Not set"). */
+export type Priority = "Urgent" | "High" | "Medium" | "Low" | (string & {});
 export type TicketStatus = "Open" | "On Hold" | "Closed";
 export interface Ticket {
   id: string; subject: string; technician: string; requester: string; department: string; category: string; priority: Priority;
   status: TicketStatus; channel: string; createdAt: string; dueBy: string; closedAt: string; firstResponseHrs: number; resolutionHrs: number;
+  /* from ServiceDesk Plus via IT Manager */
+  application?: string; group?: string; site?: string; subcategory?: string; sdpStatus?: string; url?: string; sdpId?: string;
 }
 /** SLA resolution targets in hours, per priority (edit to match Zoho Desk SLA policy). */
-export const SLA_HOURS: Record<Priority, number> = { Urgent: 4, High: 8, Medium: 24, Low: 48 };
+export const SLA_HOURS: Record<"Urgent" | "High" | "Medium" | "Low", number> = { Urgent: 4, High: 8, Medium: 24, Low: 48 };
 
 const CATS: Record<string, string[]> = {
   Hardware: ["Laptop not booting", "Keyboard keys not working", "Monitor flickering", "Laptop battery draining fast", "Docking station not detected"],
@@ -24,6 +27,7 @@ const CATS: Record<string, string[]> = {
 };
 const PEOPLE = ["Aman Gupta", "Ritika Sharma", "Karan Mehta", "Simran Kaur", "Rahul Bansal", "Priya Nair", "Saurabh Jain", "Ankita Verma", "Mohit Sethi", "Neeraj Kapoor", "Tanvi Joshi", "Harsh Vardhan", "Kavya Reddy", "Sahil Arora"];
 const CHANNELS = ["Email", "Portal", "Phone", "Walk-in"];
+const SAMPLE_APPS = ["Untagged", "Untagged", "Untagged", "SAP", "SAP", "Microsoft 365", "Salesforce", "AutoCAD", "Visilean", "ManageEngine", "Tally"];
 
 export function seedTickets(): Ticket[] {
   const r = seeded(42);
@@ -37,7 +41,7 @@ export function seedTickets(): Ticket[] {
     const pr: Priority = r() < 0.08 ? "Urgent" : r() < 0.3 ? "High" : r() < 0.78 ? "Medium" : "Low";
     const tech = TECHNICIANS[Math.min(TECHNICIANS.length - 1, Math.floor(Math.pow(r(), 0.85) * TECHNICIANS.length))]!;
     const techSkill = 1 + TECHNICIANS.indexOf(tech) * 0.07; // later technicians are a bit slower
-    const target = SLA_HOURS[pr];
+    const target = SLA_HOURS[pr as keyof typeof SLA_HOURS];
     const due = new Date(created.getTime() + target * 3600000);
     const resolution = Math.max(0.3, target * (0.12 + Math.pow(r(), 2.2) * 1.05) * techSkill);
     const closedTime = created.getTime() + resolution * 3600000;
@@ -50,6 +54,7 @@ export function seedTickets(): Ticket[] {
       category: cat, priority: pr, status, channel: pick(CHANNELS), createdAt: t(created), dueBy: t(due),
       closedAt: status === "Closed" ? t(new Date(closedTime)) : "", firstResponseHrs: +(0.1 + r() * Math.min(4, target / 3) * techSkill).toFixed(1),
       resolutionHrs: status === "Closed" ? +resolution.toFixed(1) : 0,
+      application: SAMPLE_APPS[Math.floor(r() * SAMPLE_APPS.length)], group: "IT Helpdesk", sdpStatus: status === "Closed" ? "Closed" : status,
     });
   }
   return out;
@@ -57,6 +62,8 @@ export function seedTickets(): Ticket[] {
 
 const NOW = () => { const d = new Date(TODAY); d.setHours(17, 0, 0, 0); return d; };
 const asDate = (s: string) => new Date(s.length > 10 ? s : `${s}T12:00`);
+/** A ticket is measured for SLA only when the helpdesk gave it a due time. */
+export const hasSla = (t: Ticket) => !!t.dueBy;
 /** Breached = closed after due, or still open past due. */
-export const isOverdue = (t: Ticket) => (t.status === "Closed" ? asDate(t.closedAt) > asDate(t.dueBy) : NOW() > asDate(t.dueBy));
-export const slaMet = (t: Ticket) => t.status === "Closed" && asDate(t.closedAt) <= asDate(t.dueBy);
+export const isOverdue = (t: Ticket) => hasSla(t) && (t.status === "Closed" ? !!t.closedAt && asDate(t.closedAt) > asDate(t.dueBy) : NOW() > asDate(t.dueBy));
+export const slaMet = (t: Ticket) => hasSla(t) && t.status === "Closed" && !!t.closedAt && asDate(t.closedAt) <= asDate(t.dueBy);

@@ -5,7 +5,7 @@ plus an **Edit** mode on every page (add / edit / delete records, Excel import &
 
 | Tab | What it shows | Data source |
 |---|---|---|
-| SLA %age | Ticket SLA compliance, overdue, resolution & first-response time, by technician / period / priority / category; Closed · Overdue · Open toggle | Zoho Desk API (+ Excel export) |
+| SLA %age | SLA compliance (from ServiceDesk Plus due times), overdue, resolution time, open/unassigned, by technician / application / period / priority / category; Closed · Overdue · Open toggle | ServiceDesk Plus, read through IT Manager |
 | Project status | INFRA · APPLICATION · SECURITY · OTHERS toggle; % complete per project from its key points | Manual / Excel |
 | Application status | Live / UAT / dev / down, uptime, users, issues | Manual (data to be shared) |
 | Stakeholders | Meetings per application, requirements raised, % sorted, time to sort, how it was sorted | Manual / Excel |
@@ -60,7 +60,10 @@ Full server guide (PM2, firewall, IIS URL, updates, troubleshooting): **[DEPLOY.
 
 ## Connecting the data
 
-- **Zoho Desk**: create a Self Client at api-console.zoho.in, scope `Desk.tickets.READ,Desk.basic.READ`, generate a refresh token, set `ZOHO_*`. Syncs every 15 minutes (`ZOHO_CRON`). Manual tickets are kept.
+- **Tickets (ServiceDesk Plus)**: the scorecard reads the tickets IT Manager already syncs, so both apps show the same numbers and app tags.
+  1. In IT Manager → Users & rights, create a user (e.g. `scorecard`) with role **Editor** (view-only users can't see untagged tickets).
+  2. In `backend/.env`: `IT_MANAGER_URL=http://localhost:4000`, `IT_MANAGER_USER=scorecard`, `IT_MANAGER_PASSWORD=…`.
+  3. `npm start`. Tickets refresh every 5 minutes (`TICKETS_SYNC_MINUTES`); the SLA tab has a **Sync now** button. The last copy is cached in `data/` so the tab still works if IT Manager is down.
 - **ZALR (SAP)**: set `ZALR_BASE_URL` / credentials, then edit endpoint paths and column names in `backend/src/connectors/zalr.config.js` (one place). Budget amounts entered in the UI are kept if SAP doesn't send them.
 - **Assets**: either Snipe-IT (`SNIPEIT_URL`, `SNIPEIT_TOKEN`; AMC / insurance as custom fields named in `connectors/snipeit.js`) or Excel upload from the Assets tab.
 - **Existing SQL tables**: map a tab to a table / view in `backend/src/modules.config.js`.
