@@ -20,7 +20,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try { return (localStorage.getItem("itsc:theme") as Theme) || "light"; } catch { return "light"; }
   });
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
-  const [health, setHealth] = useState<Health>({ ok: false, db: false, tickets: false });
+  const [health, setHealth] = useState<Health>({ ok: false, db: false, tickets: false, store: "none" });
   useEffect(() => { void apiHealth().then(setHealth); }, []);
   const online = health.ok;
   useEffect(() => {

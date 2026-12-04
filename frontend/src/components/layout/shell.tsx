@@ -76,11 +76,14 @@ export function Shell() {
       <Nav tab={tab} go={go} />
       <div className="mt-auto rounded-2xl bg-surface p-3 text-[12px] text-muted">
         <p className="flex items-center gap-1.5 font-semibold text-fg">
-          <span className={cn("h-2 w-2 rounded-full", online && health.db ? "bg-ok" : online ? "bg-info" : "bg-warn")} />
-          {online && health.db ? "Live: SQL Server" : online ? "Live: server connected" : "Preview: sample data"}
+          <span className={cn("h-2 w-2 rounded-full", online && health.store !== "sql-down" ? "bg-ok" : online ? "bg-bad" : "bg-warn")} />
+          {!online ? "Preview: sample data" : health.store === "sql" ? "Live: SQL Server" : health.store === "sql-down" ? "SQL Server unreachable" : "Live: saved on the server"}
         </p>
         <p className="mt-1">
-          {online && health.db ? "Edits are saved to the database." : online ? `${health.tickets ? "Tickets are live. " : ""}SQL Server not connected yet: other tabs save in this browser.` : "Edits save in this browser until the server is running."}
+          {!online ? "Edits save in this browser until the server is running."
+            : health.store === "sql" ? "Edits are saved to the database for everyone."
+            : health.store === "sql-down" ? "Can't reach SQL Server: check SQL_* in backend/.env."
+            : "Edits are saved on the server for everyone (no SQL Server yet)."}
         </p>
       </div>
     </div>

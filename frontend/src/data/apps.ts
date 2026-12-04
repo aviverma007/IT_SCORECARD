@@ -1,32 +1,87 @@
-import { isoIn } from "@/lib/format";
+/* Applications: same columns as IT Manager's "Application details" workbook (Applications sheet),
+   plus licensed users from its "App users" sheet. The sample below is illustrative only; the real list is
+   loaded with Edit → Import (the .xlsb / .xlsx export) and saved on the server, never in this public repo. */
 
-export type AppStatus = "Live" | "UAT" | "Development" | "Maintenance" | "Down" | "Planned";
+export const APP_STATUSES = ["planning", "development", "testing", "uat", "live", "maintenance", "on-hold", "retired"] as const;
+export type AppStatus = (typeof APP_STATUSES)[number];
+export const PRIORITIES = ["low", "medium", "high", "critical"] as const;
+export const HOSTINGS = ["on-prem", "cloud", "saas", "desktop", ""] as const;
+
 export interface AppRec {
-  id: string; name: string; category: string; owner: string; department: string; stack: string; environment: string; status: AppStatus;
-  uptime: number; users: number; version: string; lastRelease: string; openIssues: number; url: string; notes: string;
+  id: string;
+  name: string;
+  code: string;
+  source: "in-house" | "vendor";
+  tagline: string;
+  description: string;
+  department: string;
+  category: string;
+  status: AppStatus;
+  priority: string;
+  owner: string;
+  url: string;
+  hosting: string;
+  vendor: string;
+  seats: number;
+  activeUsers: number;
+  version: string;
+  techStack: string;
+  startDate: string;
+  goLiveDate: string;
+  ticketKeywords: string;
 }
-const a = (id: string, name: string, category: string, department: string, stack: string, status: AppStatus, uptime: number, users: number, version: string, rel: number, openIssues: number, notes = ""): AppRec => ({
-  id, name, category, owner: category === "In-house" ? "Anirudh Verma" : "IT Team", department, stack, environment: status === "Live" || status === "Down" || status === "Maintenance" ? "Production" : status === "UAT" ? "UAT" : "Dev",
-  status, uptime, users, version, lastRelease: isoIn(rel), openIssues, url: "", notes,
+
+export interface AppUser { id: string; application: string; name: string; email: string; department: string; role: string }
+
+export const STATUS_LABEL: Record<AppStatus, string> = {
+  planning: "Planning", development: "Development", testing: "Testing", uat: "UAT", live: "Live", maintenance: "Maintenance", "on-hold": "On hold", retired: "Retired",
+};
+export const IN_PROGRESS: AppStatus[] = ["planning", "development", "testing", "uat"];
+
+/** App users sheet uses licence names; map them to the application they belong to. */
+export const USER_APP_ALIASES: Record<string, string> = {
+  "autocad lt": "AutoCAD",
+  "autocad - including specialized toolsets": "AutoCAD",
+  "creative cloud pro": "Adobe CC",
+};
+
+const s = (name: string, source: AppRec["source"], category: string, status: AppStatus, extra: Partial<AppRec> = {}): AppRec => ({
+  id: (extra.code ?? name).toUpperCase().replace(/[^A-Z0-9]+/g, "_"), name, code: (extra.code ?? name).toUpperCase().replace(/[^A-Z0-9]+/g, "_"), source, tagline: "", description: "",
+  department: "", category, status, priority: "medium", owner: "", url: "", hosting: source === "vendor" ? "saas" : "on-prem", vendor: "", seats: 0, activeUsers: 0,
+  version: "", techStack: "", startDate: "", goLiveDate: "", ticketKeywords: "", ...extra,
 });
+
+/** Illustrative sample shown until the real workbook is imported. */
 export function seedApps(): AppRec[] {
   return [
-    a("A01", "SmartDesk", "In-house", "All", "React · Node · SQL Server", "Live", 99.8, 620, "2.3.0", -9, 3, "Employee portal: IT, HR and admin requests"),
-    a("A02", "Smart Leasing", "In-house", "Leasing", "React · Node · SQL Server", "Live", 99.6, 45, "1.8.2", -14, 2, "Leasing and billing, Gems-2 Sec 89"),
-    a("A03", "Cheque Register", "In-house", "Finance & Accounts", "React · Flask · SQL Server", "Live", 99.9, 22, "1.2.0", -40, 0),
-    a("A04", "Sales Dashboard", "In-house", "Sales", "React · Node · SQL Server", "UAT", 98.9, 18, "0.9.4", -2, 6, "Waiting for management sign-off"),
-    a("A05", "MC Review (NFA)", "In-house", "Management", "React · Node · SQL Server", "Live", 99.5, 35, "1.4.1", -21, 1),
-    a("A06", "HR Pre-onboarding", "In-house", "HR", "React · Node · SQL Server", "Live", 99.7, 80, "1.1.0", -33, 2, "Careers & referral portal"),
-    a("A07", "QMS SAP PR Sync", "In-house", "Procurement", "Python · Flask · SAP", "Live", 99.2, 0, "1.0.3", -55, 1, "Background sync service"),
-    a("A08", "VendorGlobe API", "In-house", "Procurement", "Node · SQL Server · SAP", "Maintenance", 97.4, 0, "1.1.0", -6, 2, "PR API mapping change in progress"),
-    a("A09", "NOVADE_SWD", "In-house", "Projects", "React · Node · SQL Server", "Development", 0, 0, "0.4.0", -3, 9, "Replacing hosted Novade"),
-    a("A10", "M3M One", "In-house", "Projects", "React · Node · SQL Server", "Development", 0, 0, "0.3.0", -4, 7, "Replacing vendor BCG – M3M app"),
-    a("A11", "Document Flow", "In-house", "Finance & Accounts", "SAP · SQL Server", "Live", 99.9, 12, "1.0.0", -88, 0),
-    a("A12", "IT Manager", "In-house", "IT", "React", "Live", 99.9, 3, "1.0.1", -13, 0),
-    a("A13", "SAP S/4HANA", "ERP", "All", "SAP", "Live", 99.95, 210, "2023 FPS02", -120, 4),
-    a("A14", "Salesforce CRM", "SaaS", "Sales", "Salesforce", "Live", 99.99, 90, "Winter '27", -30, 1),
-    a("A15", "Zoho Desk", "SaaS", "IT", "Zoho", "Live", 99.98, 8, "—", -60, 0),
-    a("A16", "Novade (hosted)", "Third-party", "Projects", "SaaS", "Live", 99.1, 140, "—", -200, 3, "To be retired after NOVADE_SWD"),
-    a("A17", "BCG – M3M", "Third-party", "Projects", "Vendor hosted", "Down", 92.4, 60, "—", -150, 5, "Intermittent outages, vendor ticket open"),
+    s("Smart Leasing", "in-house", "Finance & billing", "live", { tagline: "Commercial leasing & billing", department: "Leasing & Finance", priority: "critical", seats: 24, activeUsers: 21, version: "4.1", techStack: "React, Flask, SQL Server", ticketKeywords: "leasing, rent invoice" }),
+    s("SmartDesk", "in-house", "Employee portal", "uat", { tagline: "Employee portal", department: "All employees", priority: "high", seats: 1500, activeUsers: 1104, version: "2.4.0", techStack: "React, Node.js, SQL Server" }),
+    s("Cheque Register", "in-house", "Finance & billing", "live", { department: "Accounts", seats: 12, activeUsers: 11, version: "1.0.3", techStack: "React, Node.js, SQL Server", ticketKeywords: "cheque" }),
+    s("M3M One", "in-house", "Project governance", "development", { department: "Projects", priority: "critical", seats: 15, activeUsers: 4, version: "0.3.0", techStack: "React, Node.js, SQL Server" }),
+    s("SAP", "vendor", "ERP & Finance", "live", { vendor: "SAP", hosting: "on-prem", seats: 260, activeUsers: 231, ticketKeywords: "S4, FICO, T-code" }),
+    s("Salesforce", "vendor", "CRM & Sales", "live", { vendor: "Salesforce", seats: 180, activeUsers: 156, ticketKeywords: "SFDC" }),
+    s("Microsoft 365", "vendor", "Productivity", "live", { vendor: "Microsoft", seats: 1500, activeUsers: 1382, ticketKeywords: "Outlook, Teams, OneDrive, mailbox" }),
+    s("AutoCAD", "vendor", "Construction & Design", "live", { vendor: "Autodesk", hosting: "desktop", seats: 35, activeUsers: 29 }),
   ];
+}
+
+const words = (s: string) => s.split(/[,;]+/).map((x) => x.trim()).filter((x) => x.length >= 2);
+const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Build a matcher that tags a helpdesk ticket to an application (in-house apps are tried first: they're more specific). */
+export function ticketMatcher(apps: AppRec[]) {
+  const ordered = [...apps].sort((a, b) => Number(b.source === "in-house") - Number(a.source === "in-house") || b.name.length - a.name.length);
+  const rules = ordered.map((a) => {
+    const terms = [a.name, ...words(a.ticketKeywords)].filter(Boolean);
+    const re = new RegExp(`(^|[^a-z0-9])(${terms.map((t) => esc(t.toLowerCase())).join("|")})([^a-z0-9]|$)`, "i");
+    return { id: a.id, re, keys: new Set(terms.map(compact)) };
+  });
+  return (t: { subject: string; category: string; group?: string }) => {
+    const g = compact(t.group ?? ""), c = compact(t.category);
+    for (const r of rules) if (r.keys.has(g) || r.keys.has(c)) return r.id;
+    const text = `${t.subject} ${t.category} ${t.group ?? ""}`;
+    for (const r of rules) if (r.re.test(text)) return r.id;
+    return null;
+  };
 }

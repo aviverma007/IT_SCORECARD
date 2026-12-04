@@ -25,7 +25,12 @@ const mod = (req, res, next) => (repo.MODULES.has(req.params.module) ? next() : 
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ error: e.message }); });
 
 // ok = the API is up. db = SQL Server reachable. Tabs fed by an API (tickets) work even without SQL.
-app.get("/api/health", wrap(async (_req, res) => res.json({ ok: true, db: await dbOk(), tickets: ticketsConfigured() || ticketFeed.tickets.length > 0, time: new Date().toISOString() })));
+// ok = API up · store = where tab data is saved ("sql" or "file" on the server) · db = SQL reachable
+app.get("/api/health", wrap(async (_req, res) => {
+  const store = repo.storeKind();
+  const db = store === "sql" ? await dbOk() : false;
+  res.json({ ok: true, store: store === "sql" && !db ? "sql-down" : store, db, tickets: ticketsConfigured() || ticketFeed.tickets.length > 0, time: new Date().toISOString() });
+}));
 
 /* ── tickets: live from IT Manager (ServiceDesk Plus) ───────────────────── */
 const ticketsLive = () => ticketsConfigured() || ticketFeed.tickets.length > 0;
@@ -86,7 +91,7 @@ const server = app.listen(port, "0.0.0.0", () => {
   if (ENV_NOTE) console.log(`                   (${ENV_NOTE})`);
   const sdpMissing = missing(["SDP_CLIENT_ID", "SDP_CLIENT_SECRET", "SDP_REFRESH_TOKEN"]);
   console.log(`  Tickets:         ${ticketsConfigured() ? `✔ ${ticketSource()}` : `✖ not connected – empty in the settings file: ${sdpMissing.join(", ")} (showing sample data)`}`);
-  console.log(`  SQL Server:      ${sqlConfigured() ? `${process.env.SQL_SERVER} / ${process.env.SQL_DATABASE ?? "IT_SCORECARD"}` : "not set (other tabs save in the browser)"}`);
+  console.log(`  Data store:      ${sqlConfigured() ? `SQL Server ${process.env.SQL_SERVER} / ${process.env.SQL_DATABASE ?? "IT_SCORECARD"}` : "files on this server (backend/data/store) – set SQL_* to use SQL Server"}`);
   console.log("");
   if (sqlConfigured()) dbOk().then((ok) => console.log(ok ? "  SQL Server:      ✔ connected" : "  SQL Server:      ✖ can't log in – check SQL_* in the settings file"));
 });

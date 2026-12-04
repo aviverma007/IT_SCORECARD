@@ -6,16 +6,16 @@
  */
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api";
 
-export interface Health { ok: boolean; db: boolean; tickets: boolean }
+export interface Health { ok: boolean; db: boolean; tickets: boolean; store: "sql" | "file" | "sql-down" | "none" }
 let health: Promise<Health> | null = null;
 export function apiHealth(): Promise<Health> {
   health ??= (async () => {
     try {
       const r = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(3000) });
       const j = r.ok ? await r.json() : null;
-      return { ok: j?.ok === true, db: j?.db ?? j?.ok === true, tickets: !!j?.tickets };
+      return { ok: j?.ok === true, db: !!j?.db, tickets: !!j?.tickets, store: j?.store ?? (j?.db ? "sql" : "none") };
     } catch {
-      return { ok: false, db: false, tickets: false };
+      return { ok: false, db: false, tickets: false, store: "none" };
     }
   })();
   return health;
