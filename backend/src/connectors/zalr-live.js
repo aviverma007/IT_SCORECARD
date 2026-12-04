@@ -40,7 +40,8 @@ async function getJson(url, ms = 600_000) {
 /** ZALR rows → the scorecard's budget heads (one per IT WBS) and transactions (PO lines + actual postings). */
 export function toScorecard(rows) {
   const head = new RegExp(env("ZALR_IT_HEAD", "^IT\\b"), "i");
-  const view = (r) => txt(r.CALL_KEY ?? r.call_key).toLowerCase();
+  // CALL_KEY is "np_summary HO1000-RE1060": the view, then the Non-Project definitions of that SAP call
+  const view = (r) => txt(r.CALL_KEY).split(/\s+/)[0].toLowerCase();
   const up = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toUpperCase(), v])));
   const summary = up.filter((r) => view(r) === "np_summary" && head.test(txt(r.LVL2_DESC)));
   const lines = new Map();
@@ -75,7 +76,8 @@ export function toScorecard(rows) {
   const out = [...lines.values()].map((l) => ({ ...l, budget: r2(l.budget), actual: r2(l.actual), committed: r2(l.committed), assigned: r2(l.assigned), available: r2(l.available),
     budgetBasic: r2(l.budgetBasic), actualBasic: r2(l.actualBasic), committedBasic: r2(l.committedBasic), monthly: l.monthly.map(r2), monthlyBasic: l.monthlyBasic.map(r2) }));
   out.sort((a, b) => b.budget - a.budget);
-  return { lines: out, txns, stats: { rows: rows.length, summaryRows: summary.length, poLines: pos.length, postings: acts.length, heads: [...new Set(up.filter((r) => view(r) === "np_summary").map((r) => txt(r.LVL2_DESC)))].filter(Boolean) } };
+  return { lines: out, txns, stats: { rows: rows.length, summaryRows: summary.length, poLines: pos.length, postings: acts.length, heads: [...new Set(up.filter((r) => view(r) === "np_summary").map((r) => txt(r.LVL2_DESC)))].filter(Boolean),
+    views: Object.entries(up.reduce((m, r) => ((m[view(r) || "?"] = (m[view(r) || "?"] ?? 0) + 1), m), {})).map(([k, n]) => `${k} ${n}`) } };
 }
 
 /** Check the VendorGlobe API; pull and rebuild only when SAP has a new load (or force). */
@@ -88,7 +90,7 @@ export async function syncZalr({ force = false } = {}) {
     if (!force && loadId !== null && loadId === zalrState.loadId && zalrState.lines.length) { zalrState.error = ""; return { ok: true, changed: false, loadId }; }
     const ans = await getJson(`${base()}/zalr_np/rows`);
     const { lines, txns, stats } = toScorecard(ans.rows ?? []);
-    if (!lines.length) throw new Error(`no IT budget heads in ZALR (${stats.rows} rows; budget heads seen: ${stats.heads.slice(0, 6).join(", ") || "none"})`);
+    if (!lines.length) throw new Error(`no IT budget heads in ZALR (${stats.rows} rows; views: ${stats.views.join(", ")}; budget heads seen: ${stats.heads.slice(0, 8).join(", ") || "none"})`);
     Object.assign(zalrState, { lines, txns, stats, asOn: ans.asOn ?? null, loadId: ans.loadId ?? loadId, lastOk: new Date().toISOString(), error: "" });
     save();
     console.log(`[zalr] IT budget: ${lines.length} WBS, ${txns.length} PO lines + postings (SAP load ${zalrState.loadId}, as on ${zalrState.asOn})`);
