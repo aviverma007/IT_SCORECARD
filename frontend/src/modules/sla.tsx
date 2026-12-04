@@ -10,7 +10,7 @@ import { EditTools, PageHeader } from "@/components/ui/page";
 import { Panel, Pill, Segmented, Select, type Tone } from "@/components/ui/primitives";
 import { Facts, Sheet } from "@/components/ui/sheet";
 import { hasSla, isClosed, isOpen, isOverdue, seedTickets, slaMet, type Ticket } from "@/data/tickets";
-import { streamOf } from "@/data/ticket-stream";
+import { STREAM_TAG, streamOf, type Stream } from "@/data/ticket-stream";
 import type { Field } from "@/lib/fields";
 import { addDays, dateShort, iso, pct } from "@/lib/format";
 import { useApp, useCollection, useSetting } from "@/lib/store";
@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { Alert, ArrowUpRight, CircleCheck, Clock, RefreshCw, Ticket as TicketIcon, UserRound } from "@/lib/icons";
 
 type StatusTab = "all" | "closed" | "overdue" | "open";
-type StreamTab = "all" | "Application" | "Infra";
+type StreamTab = "all" | Stream;
+type Facet = "stream" | "tech" | "prio" | "cat" | "group" | "app";
 const STATUS_LABEL: Record<StatusTab, string> = { all: "All tickets", closed: "Closed tickets", overdue: "Overdue tickets", open: "Open tickets" };
 const PRI_ORDER = ["Urgent", "High", "Medium", "Low"];
 const PRI_TONE: Record<string, Tone> = { Urgent: "bad", High: "warn", Medium: "info", Low: "muted" };
@@ -36,6 +37,10 @@ const uniq = (rows: Ticket[], k: (t: Ticket) => string | undefined) => [...new S
 const countBy = (rows: Ticket[], k: (t: Ticket) => string) =>
   Object.entries(rows.reduce<Record<string, number>>((m, t) => ((m[k(t)] = (m[k(t)] ?? 0) + 1), m), {})).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
 const top = (d: { label: string; value: number }[], n = 6) => d.reduce<{ label: string; value: number }[]>((acc, x, i) => (i < n ? [...acc, x] : i === n ? [...acc, { label: "Other", value: x.value }] : ((acc[n]!.value += x.value), acc)), []);
+function StreamTag({ t }: { t: Ticket }) {
+  const tag = STREAM_TAG[streamOf(t)];
+  return <span className={`mr-1.5 inline-block rounded-[5px] px-1.5 py-px align-[1px] text-[10px] font-bold tracking-[0.04em] ${tag.cls}`}>{tag.text}</span>;
+}
 const byStatus = (s: StatusTab, rows: Ticket[]) => rows.filter((t) => s === "all" || (s === "closed" ? isClosed(t) : s === "overdue" ? isOverdue(t) : isOpen(t)));
 
 export default function SlaView() {
@@ -51,6 +56,7 @@ export default function SlaView() {
   const [prio, setPrio] = useState("All");
   const [cat, setCat] = useState("All");
   const [appF, setAppF] = useState("All");
+  const [grp, setGrp] = useState("All");
   const [status, setStatus] = useState<StatusTab>("all");
   const [period, setPeriod] = useState<Period>(() => periodRange("30d"));
   const [drill, setDrill] = useState<{ title: string; rows: Ticket[] } | null>(null);
@@ -96,13 +102,12 @@ export default function SlaView() {
   const withStream = useMemo(() => col.rows.map((t) => ({ t, s: streamOf(t) })), [col.rows]);
   const technicians = useMemo(() => uniq(col.rows, (t) => t.technician), [col.rows]);
   const priorities = useMemo(() => { const p = uniq(col.rows, (t) => t.priority); return [...PRI_ORDER.filter((x) => p.includes(x)), ...p.filter((x) => !PRI_ORDER.includes(x))]; }, [col.rows]);
-  const categories = useMemo(() => uniq(col.rows, (t) => t.category), [col.rows]);
   const applications = useMemo(() => uniq(col.rows, (t) => t.application), [col.rows]);
   const tagged = applications.some((a) => a !== "Untagged");
 
   const fields: Field<Ticket>[] = useMemo(() => [
     { key: "id", label: "Request ID", aliases: ["Ticket #", "Request ID", "Ticket Id"], required: true },
-    { key: "subject", label: "Subject", required: true },
+    { key: "subject", label: "Subject", required: true, render: (t) => <span className="inline-block max-w-[420px] truncate align-middle"><StreamTag t={t} />{t.subject}</span> },
     { key: "technician", label: "Technician", type: "select", options: technicians, aliases: ["Ticket Owner", "Agent"] },
     { key: "group", label: "Group" },
     { key: "category", label: "Category" },
@@ -119,15 +124,28 @@ export default function SlaView() {
     { key: "resolutionHrs", label: "Resolution (h)", type: "number", render: (t) => (t.resolutionHrs ? t.resolutionHrs.toFixed(1) : "—") },
   ], [technicians, priorities, tagged]);
 
-  /* 1. type toggle + filters + period → scoped (drives KPIs)   2. status toggle → view (drives charts + list) */
-  const scoped = useMemo(() => withStream.filter(({ t, s }) =>
-    (stream === "all" || s === stream) && inPeriod(t.createdAt, period) && (tech === "All" || t.technician === tech) && (prio === "All" || t.priority === prio) &&
-    (cat === "All" || t.category === cat) && (appF === "All" || t.application === appF)).map(({ t }) => t), [withStream, stream, period, tech, prio, cat, appF]);
+  /* 1. period → base   2. type toggle + filters → scoped (drives KPIs)   3. status toggle → view (drives charts + list)
+     Filters cascade: each dropdown lists only values that exist under the OTHER selections, with counts,
+     and is built from the live data, so new groups/categories from ServiceDesk appear on their own. */
+  const base = useMemo(() => withStream.filter(({ t }) => inPeriod(t.createdAt, period)), [withStream, period]);
+  const pass = (x: { t: Ticket; s: Stream }, except?: Facet) =>
+    (except === "stream" || stream === "all" || x.s === stream) && (except === "tech" || tech === "All" || x.t.technician === tech) &&
+    (except === "prio" || prio === "All" || x.t.priority === prio) && (except === "cat" || cat === "All" || x.t.category === cat) &&
+    (except === "group" || grp === "All" || x.t.group === grp) && (except === "app" || appF === "All" || x.t.application === appF);
+  const scoped = useMemo(() => base.filter((x) => pass(x)).map(({ t }) => t), [base, stream, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
   const view = useMemo(() => byStatus(status, scoped), [status, scoped]);
+  const facet = (f: Facet, key: (t: Ticket) => string, current: string, all: string, order?: string[]) => {
+    const n = new Map<string, number>();
+    for (const x of base) if (pass(x, f)) { const k = key(x.t) || "—"; n.set(k, (n.get(k) ?? 0) + 1); }
+    if (current !== "All" && !n.has(current)) n.set(current, 0);
+    const keys = [...n.keys()].sort((a, b) => (order ? (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) : 0) || (n.get(b)! - n.get(a)!) || a.localeCompare(b));
+    const total = [...n.values()].reduce((a, b) => a + b, 0);
+    return [{ value: "All", label: `${all} · ${total.toLocaleString("en-IN")}` }, ...keys.map((k) => ({ value: k, label: `${k} · ${n.get(k)!.toLocaleString("en-IN")}` }))];
+  };
   const streamCounts = useMemo(() => {
-    const inP = withStream.filter(({ t }) => inPeriod(t.createdAt, period));
-    return { all: inP.length, Application: inP.filter((x) => x.s === "Application").length, Infra: inP.filter((x) => x.s === "Infra").length };
-  }, [withStream, period]);
+    const rows = base.filter((x) => pass(x, "stream"));
+    return { all: rows.length, Application: rows.filter((x) => x.s === "Application").length, Infra: rows.filter((x) => x.s === "Infra").length, Unclassified: rows.filter((x) => x.s === "Unclassified").length };
+  }, [base, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closed = scoped.filter(isClosed);
   const closedSla = closed.filter(hasSla);
@@ -143,7 +161,7 @@ export default function SlaView() {
 
   const len = Math.max(1, Math.round((new Date(period.to).getTime() - new Date(period.from).getTime()) / 86400000) + 1);
   const prevP: Period = { key: "custom", from: iso(addDays(-len, new Date(`${period.from}T12:00`))), to: iso(addDays(-1, new Date(`${period.from}T12:00`))) };
-  const prevRows = withStream.filter(({ t, s }) => (stream === "all" || s === stream) && inPeriod(t.createdAt, prevP) && (tech === "All" || t.technician === tech)).map(({ t }) => t);
+  const prevRows = withStream.filter((x) => inPeriod(x.t.createdAt, prevP) && pass(x)).map(({ t }) => t);
   const prevSla = measured(prevRows) ? rate(prevRows) : slaPct;
 
   /* charts follow the status toggle: SLA % for all/closed, counts for open/overdue */
@@ -177,8 +195,8 @@ export default function SlaView() {
     const pool = withStream.filter(({ s }) => stream === "all" || s === stream).map(({ t }) => t);
     const ev = pool.flatMap((t) => {
       const out: { at: number; item: LiveItem }[] = [];
-      if (t.createdAt) out.push({ at: ts(t.createdAt), item: { key: `r${t.id}`, tone: isOverdue(t) && !isClosed(t) ? "late" : t.status === "On Hold" ? "hold" : "new", text: <><b>#{t.id}</b> raised {agoMs(at - ts(t.createdAt))} · {t.group} · {t.subject.slice(0, 60)}</>, onClick: () => setTicket(t) } });
-      if (t.closedAt && isClosed(t)) out.push({ at: ts(t.closedAt), item: { key: `c${t.id}`, tone: isOverdue(t) ? "late" : "done", text: <><b>#{t.id}</b> closed by {t.technician} {agoMs(at - ts(t.closedAt))}{isOverdue(t) ? " · late" : " · within SLA"}</>, onClick: () => setTicket(t) } });
+      if (t.createdAt) out.push({ at: ts(t.createdAt), item: { key: `r${t.id}`, tone: isOverdue(t) && !isClosed(t) ? "late" : t.status === "On Hold" ? "hold" : "new", text: <><StreamTag t={t} /><b>#{t.id}</b> raised {agoMs(at - ts(t.createdAt))} · {t.group} · {t.subject.slice(0, 60)}</>, onClick: () => setTicket(t) } });
+      if (t.closedAt && isClosed(t)) out.push({ at: ts(t.closedAt), item: { key: `c${t.id}`, tone: isOverdue(t) ? "late" : "done", text: <><StreamTag t={t} /><b>#{t.id}</b> closed by {t.technician} {agoMs(at - ts(t.closedAt))}{isOverdue(t) ? " · late" : " · within SLA"}</>, onClick: () => setTicket(t) } });
       return out;
     }).sort((a, b) => b.at - a.at).slice(0, 14);
     return ev.map((e) => e.item);
@@ -186,7 +204,7 @@ export default function SlaView() {
 
   const nextIn = feed?.lastOk && feed.everyMinutes ? Math.max(0, ts(feed.lastOk) + feed.everyMinutes * 60000 - now) : null;
   const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
-  const active = [tech, prio, cat, appF].filter((x) => x !== "All").length + (period.key !== "30d" ? 1 : 0);
+  const active = [tech, prio, cat, grp, appF].filter((x) => x !== "All").length + (period.key !== "30d" ? 1 : 0);
   const open$ = (title: string, rows: Ticket[]) => setDrill({ title, rows });
   const pickStatus = (s: StatusTab) => setStatus(s);
   const ring = (s: StatusTab) => (status === s ? "ring-[3px] ring-accent ring-offset-2 ring-offset-bg" : "");
@@ -198,7 +216,8 @@ export default function SlaView() {
     <>
       <PageHeader title="SLA %age" sub="Helpdesk tickets from ServiceDesk Plus: resolved within SLA, by technician, group and period." sources={sources}>
         <Segmented label="Ticket type" value={stream} onChange={setStream} counts={streamCounts}
-          items={[{ id: "all", label: "All tickets" }, { id: "Application", label: "Application" }, { id: "Infra", label: "Infra" }]} />
+          items={[{ id: "all", label: "All tickets" }, { id: "Application", label: "Application" }, { id: "Infra", label: "Infra" },
+            ...(streamCounts.Unclassified || stream === "Unclassified" ? [{ id: "Unclassified" as const, label: "Unclassified" }] : [])]} />
       </PageHeader>
 
       {live ? (
@@ -216,12 +235,13 @@ export default function SlaView() {
       )}
 
       {!live && <EditTools name="Tickets" fields={fields} rows={col.rows} onAdd={() => setAdding(true)} addLabel="Add ticket" onImport={col.importRows} onReset={col.reset} idKey="id" />}
-      <FilterBar active={active} onClear={() => { setTech("All"); setPrio("All"); setCat("All"); setAppF("All"); setPeriod(periodRange("30d")); }}>
-        <Select label="Technician" value={tech} onChange={setTech} options={[{ value: "All", label: "All technicians" }, ...technicians]} />
+      <FilterBar active={active} onClear={() => { setTech("All"); setPrio("All"); setCat("All"); setGrp("All"); setAppF("All"); setPeriod(periodRange("30d")); }}>
         <PeriodPicker value={period} onChange={setPeriod} />
-        {tagged && <Select label="Application" value={appF} onChange={setAppF} options={[{ value: "All", label: "All applications" }, ...applications]} />}
-        <Select label="Priority" value={prio} onChange={setPrio} options={[{ value: "All", label: "All priorities" }, ...priorities]} />
-        <Select label="Category" value={cat} onChange={setCat} options={[{ value: "All", label: "All categories" }, ...categories]} />
+        <Select label="Technician" value={tech} onChange={setTech} options={facet("tech", (t) => t.technician, tech, "All technicians")} />
+        <Select label="Group" value={grp} onChange={setGrp} options={facet("group", (t) => t.group ?? "", grp, "All groups")} />
+        <Select label="Category" value={cat} onChange={setCat} options={facet("cat", (t) => t.category, cat, "All categories")} />
+        <Select label="Priority" value={prio} onChange={setPrio} options={facet("prio", (t) => t.priority, prio, "All priorities", PRI_ORDER)} />
+        {tagged && <Select label="Application" value={appF} onChange={setAppF} options={facet("app", (t) => t.application ?? "", appF, "All applications")} />}
       </FilterBar>
 
       <KpiRow cols={6}>
@@ -291,7 +311,7 @@ export default function SlaView() {
         sub={drill && `${drill.rows.length.toLocaleString("en-IN")} tickets · SLA ${rateText(drill.rows, 1)} · ${drill.rows.filter(isOverdue).length} overdue · ${drill.rows.filter(isOpen).length} open`}>
         {drill && <DataTable fields={fields} rows={drill.rows} onRow={setTicket} dense pageSize={50} />}
       </Sheet>
-      <Sheet open={!!ticket} onClose={() => setTicket(null)} title={ticket ? `#${ticket.id} · ${ticket.subject}` : ""} sub={ticket && `${streamOf(ticket)} · ${ticket.group} · ${ticket.category}${ticket.subcategory ? ` › ${ticket.subcategory}` : ""}`}
+      <Sheet open={!!ticket} onClose={() => setTicket(null)} title={ticket ? <><StreamTag t={ticket} />#{ticket.id} · {ticket.subject}</> : ""} sub={ticket && `${streamOf(ticket)} · ${ticket.group} · ${ticket.category}${ticket.subcategory ? ` › ${ticket.subcategory}` : ""}`}
         footer={ticket?.url ? <a className="btn btn-primary" href={ticket.url} target="_blank" rel="noreferrer">Open in ServiceDesk Plus <ArrowUpRight size={15} /></a>
           : edit && ticket && !live ? <button type="button" className="btn btn-primary" onClick={() => { setEditing(ticket); setTicket(null); }}>Edit ticket</button> : undefined}>
         {ticket && (
