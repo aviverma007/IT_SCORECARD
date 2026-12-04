@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Field } from "@/lib/fields";
 import { coerce } from "@/lib/fields";
@@ -13,12 +13,14 @@ export function EditDialog<T extends { id: string }>({ open, title, fields, row,
   const [armed, setArmed] = useState(false);
   const id = useId();
   useEffect(() => { if (open) { setVals({ ...(row ?? {}) }); setArmed(false); } }, [open, row]);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onCloseRef.current(); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [open, onClose]);
+  }, [open]);
   const editable = fields.filter((f) => !f.readOnly);
   const submit = (e: FormEvent) => {
     e.preventDefault();

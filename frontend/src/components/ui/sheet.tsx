@@ -8,14 +8,17 @@ export function Sheet({ open, onClose, title, sub, children, footer, wide }: {
   open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // set up once per opening: parent re-renders (live clock, data refresh) must not steal focus
   useEffect(() => {
     if (!open) return;
     const back = document.activeElement as HTMLElement | null;
     const t = window.setTimeout(() => closeRef.current?.focus(), 60);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCloseRef.current(); };
     window.addEventListener("keydown", onKey);
     return () => { window.clearTimeout(t); window.removeEventListener("keydown", onKey); back?.focus?.(); };
-  }, [open, onClose]);
+  }, [open]);
   return (
     <AnimatePresence>
       {open && (

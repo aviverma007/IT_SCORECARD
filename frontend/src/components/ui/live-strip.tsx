@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { itemV } from "./primitives";
 
@@ -6,15 +6,18 @@ export interface LiveItem { key: string; tone: "new" | "done" | "late" | "hold";
 const DOT: Record<LiveItem["tone"], string> = { new: "bg-info", done: "bg-ok", late: "bg-bad", hold: "bg-warn" };
 
 /** "● LIVE" bar: status line on top, a scrolling ticker of the latest events under it (pauses on hover). */
-export function LiveStrip({ status, actions, items }: { status: ReactNode; actions?: ReactNode; items: LiveItem[] }) {
+export function LiveStrip({ status, actions, items }: { status: ReactNode | ((now: number) => ReactNode); actions?: ReactNode; items: LiveItem[] }) {
   const loop = items.length ? [...items, ...items] : [];
+  // the per-second clock lives here, so only this strip re-renders every second, not the whole page
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (typeof status !== "function") return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, [typeof status]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <motion.section variants={itemV} aria-label="Live updates" className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-[13px]">
         <span className="inline-flex items-center gap-2 rounded-full bg-bad-soft px-2.5 py-1 text-[11.5px] font-bold tracking-[0.08em] text-bad">
           <span className="live-dot" aria-hidden="true" /> LIVE
         </span>
-        <span className="min-w-0 flex-1">{status}</span>
+        <span className="min-w-0 flex-1">{typeof status === "function" ? status(now) : status}</span>
         {actions}
       </div>
       {loop.length > 0 && (

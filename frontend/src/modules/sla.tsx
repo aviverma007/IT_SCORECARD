@@ -48,7 +48,7 @@ export default function SlaView() {
   const col = useCollection<Ticket>("tickets", seedTickets);
   const live = col.source === "sql" || col.source === "live";
   const [feed, setFeed] = useState<TicketFeedStatus | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [minuteNow, setMinuteNow] = useState(Date.now());
   const [syncing, setSyncing] = useState(false);
   const [target, setTarget] = useSetting("sla-target", 90);
   const [stream, setStream] = useSetting<StreamTab>("sla-stream", "all");
@@ -84,7 +84,7 @@ export default function SlaView() {
     const id = window.setInterval(poll, 30_000);
     return () => { alive = false; window.clearInterval(id); };
   }, [live, refresh]);
-  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id); }, []);
+  useEffect(() => { const id = window.setInterval(() => setMinuteNow(Date.now()), 60_000); return () => window.clearInterval(id); }, []);
 
   const syncNow = async () => {
     setSyncing(true);
@@ -133,7 +133,9 @@ export default function SlaView() {
     (except === "prio" || prio === "All" || x.t.priority === prio) && (except === "cat" || cat === "All" || x.t.category === cat) &&
     (except === "group" || grp === "All" || x.t.group === grp) && (except === "app" || appF === "All" || x.t.application === appF);
   const scoped = useMemo(() => base.filter((x) => pass(x)).map(({ t }) => t), [base, stream, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
-  const view = useMemo(() => byStatus(status, scoped), [status, scoped]);
+  /* open tickets are a backlog: count every ticket open right now, whatever its created date (other filters still apply) */
+  const backlog = useMemo(() => withStream.filter((x) => isOpen(x.t) && pass(x)).map(({ t }) => t), [withStream, stream, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
+  const view = useMemo(() => (status === "open" ? backlog : byStatus(status, scoped)), [status, scoped, backlog]);
   const facet = (f: Facet, key: (t: Ticket) => string, current: string, all: string, order?: string[]) => {
     const n = new Map<string, number>();
     for (const x of base) if (pass(x, f)) { const k = key(x.t) || "—"; n.set(k, (n.get(k) ?? 0) + 1); }
@@ -151,7 +153,8 @@ export default function SlaView() {
   const closedSla = closed.filter(hasSla);
   const met = closedSla.filter(slaMet);
   const overdue = scoped.filter(isOverdue);
-  const open = scoped.filter(isOpen);
+  const open = backlog;
+  const olderOpen = backlog.filter((t) => !inPeriod(t.createdAt, period)).length;
   const openOverdue = open.filter(isOverdue);
   const unassigned = open.filter((t) => t.technician === "Unassigned");
   const cancelled = scoped.filter((t) => t.status === "Cancelled");
@@ -174,12 +177,12 @@ export default function SlaView() {
       label: name, n: all.length, m, value: countMode ? all.length : rate(all),
       sub: `${all.length} tickets${countMode ? "" : ` · ${all.filter(isOverdue).length} overdue`} · ${all.filter(isOpen).length} open${c.length ? ` · avg ${(c.reduce((a, t) => a + t.resolutionHrs, 0) / c.length).toFixed(1)} h` : ""}${!countMode && !m ? " · nothing closed to measure" : ""}`,
     };
-  }).sort((a, b) => (countMode ? b.n - a.n : Number(b.m > 0) - Number(a.m > 0) || b.n - a.n)).slice(0, 12);
+  }).sort((a, b) => (countMode ? b.n - a.n : Number(b.m > 0) - Number(a.m > 0) || b.n - a.n));
   const groupKey = (t: Ticket) => (tagged ? t.application : t.group) || "—";
   const appRows = uniq(view, groupKey).map((a) => {
     const all = view.filter((t) => groupKey(t) === a);
     return { label: a, value: all.length, secondary: countMode ? undefined : all.filter(isClosed).length, sub: `${all.filter(isOpen).length} open · SLA ${rateText(all)} · ${all.filter(isOverdue).length} overdue` };
-  }).sort((a, b) => b.value - a.value).slice(0, 12);
+  }).sort((a, b) => b.value - a.value);
   const weeks = Math.min(12, Math.max(1, Math.ceil(len / 7)));
   const trend = Array.from({ length: weeks }, (_, i) => {
     const end = addDays(-(weeks - 1 - i) * 7, new Date(`${period.to}T12:00`)), start = addDays(-6, end);
@@ -189,7 +192,7 @@ export default function SlaView() {
   });
 
   /* live ticker: newest events (raised / closed) in the current ticket type */
-  const minute = Math.floor(now / 60000);
+  const minute = Math.floor(minuteNow / 60000);
   const ticker: LiveItem[] = useMemo(() => {
     const at = minute * 60000;
     const pool = withStream.filter(({ s }) => stream === "all" || s === stream).map(({ t }) => t);
@@ -202,7 +205,6 @@ export default function SlaView() {
     return ev.map((e) => e.item);
   }, [withStream, stream, minute]);
 
-  const nextIn = feed?.lastOk && feed.everyMinutes ? Math.max(0, ts(feed.lastOk) + feed.everyMinutes * 60000 - now) : null;
   const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
   const active = [tech, prio, cat, grp, appF].filter((x) => x !== "All").length + (period.key !== "30d" ? 1 : 0);
   const open$ = (title: string, rows: Ticket[]) => setDrill({ title, rows });
@@ -222,13 +224,13 @@ export default function SlaView() {
 
       {live ? (
         <LiveStrip items={ticker}
-          status={<>
+          status={(now: number) => { const nextIn = feed?.lastOk && feed.everyMinutes ? Math.max(0, ts(feed.lastOk) + feed.everyMinutes * 60000 - now) : null; return <>
             <b>{feed?.source ?? "ServiceDesk Plus"}</b> · {col.rows.length.toLocaleString("en-IN")} tickets
             {feed?.total ? <> of {feed.total.toLocaleString("en-IN")} in the helpdesk</> : null}
             {" · "}updated <b>{feed?.lastOk ? agoMs(now - ts(feed.lastOk)) : "…"}</b>
             {feed?.syncing ? <> · <b>syncing… {feed.syncing.tickets.toLocaleString("en-IN")}</b></> : nextIn !== null ? <> · next refresh in <span className="tabular-nums">{mmss(nextIn)}</span></> : null}
             {feed?.error && <span className="text-bad"> · last attempt failed: {feed.error}</span>}
-          </>}
+          </>; }}
           actions={<button type="button" className="btn btn-sm" onClick={syncNow} disabled={syncing}><RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> {syncing ? "Syncing…" : "Sync now"}</button>} />
       ) : (
         <Notice tone="warn">Showing sample tickets. To show real ServiceDesk Plus tickets, add the SDP_* keys (same as IT Manager) to backend/.env and restart with npm start. The terminal shows which settings file it read.</Notice>
@@ -250,7 +252,7 @@ export default function SlaView() {
         <div className={cn("grid rounded-[20px]", ring("closed"))}><KpiTile tone="mint" icon={CircleCheck} label="Closed" value={closed.length} sub={`${met.length} of ${closedSla.length} within SLA`} onClick={() => open$("Closed tickets", closed)} /></div>
         <div className={cn("grid rounded-[20px]", ring("overdue"))}><KpiTile tone="coral" icon={Alert} label="Overdue" value={overdue.length} sub={`${openOverdue.length} still open`} onClick={() => open$("Overdue (SLA breached)", overdue)} /></div>
         <KpiTile tone="lemon" icon={Clock} label="Avg resolution" value={avgRes} format={(n) => `${n.toFixed(1)} h`} sub={`median ${median.toFixed(1)} h`} onClick={() => open$("Closed tickets, slowest first", [...closed].sort((a, b) => b.resolutionHrs - a.resolutionHrs))} />
-        <div className={cn("grid rounded-[20px]", ring("open"))}><KpiTile tone="lilac" icon={UserRound} label="Open now" value={open.length} sub={`${unassigned.length} unassigned`} onClick={() => open$("Open & on hold", [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))} /></div>
+        <div className={cn("grid rounded-[20px]", ring("open"))}><KpiTile tone="lilac" icon={UserRound} label="Open now" value={open.length} sub={`${unassigned.length} unassigned${olderOpen ? ` · ${olderOpen} raised earlier` : ""}`} onClick={() => open$("Open & on hold (any date)", [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))} /></div>
       </KpiRow>
 
       <div className="card sticky top-[60px] z-30 flex flex-wrap items-center gap-3 px-3 py-2.5">
@@ -283,14 +285,14 @@ export default function SlaView() {
         <Panel className="xl:col-span-8" title={`Tickets per week · ${label}`} sub="Raised vs closed. Hover for the week's SLA, click to see the tickets.">
           <Bars data={trend} series={["Raised", "Closed"]} onBar={(d) => open$(`Week of ${d.label} · ${label}`, trend.find((w) => w.label === d.label)?.rows ?? [])} />
         </Panel>
-        <Panel className="xl:col-span-6" title={countMode ? `${STATUS_LABEL[status]} by technician` : "SLA % by technician"} sub={`${label} · click a technician for their tickets`}>
+        <Panel className="xl:col-span-6" title={countMode ? `${STATUS_LABEL[status]} by technician` : "SLA % by technician"} sub={`${techRows.length} technicians · ${label} · click a name for their tickets`} bodyClass="scroll-thin max-h-[560px] overflow-y-auto pr-1">
           {techRows.length ? (
             <HBars data={techRows} format={(n) => (countMode ? n.toLocaleString("en-IN") : pct(n, 1))} max={countMode ? undefined : 100}
               tone={countMode ? () => (status === "overdue" ? "#d0644f" : "var(--accent-700)") : (v) => (v >= target ? "var(--accent-700)" : v >= target - 10 ? "#e0a030" : "#d0644f")}
               onRow={(name) => open$(`${name} · ${label}`, view.filter((t) => t.technician === name))} />
           ) : <p className="text-[13px] text-faint">No {STATUS_LABEL[status].toLowerCase()} in this selection.</p>}
         </Panel>
-        <Panel className="xl:col-span-6" title={`${tagged ? "By application" : "By group"} · ${label}`} sub={tagged ? "Tagged in IT Manager" : `ServiceDesk Plus support group${countMode ? "" : ". Pale = raised, dark = closed."}`}>
+        <Panel className="xl:col-span-6" title={`${tagged ? "By application" : "By group"} · ${label}`} sub={`${appRows.length} ${tagged ? "applications" : "groups"}${countMode ? "" : " · pale = raised, dark = closed"}`} bodyClass="scroll-thin max-h-[560px] overflow-y-auto pr-1">
           {appRows.length ? <HBars data={appRows} onRow={(a) => open$(`${a} · ${label}`, view.filter((t) => groupKey(t) === a))} /> : <p className="text-[13px] text-faint">Nothing to show.</p>}
         </Panel>
         <Panel className="xl:col-span-6" title={`By category · ${label}`}>
