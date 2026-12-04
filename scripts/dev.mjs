@@ -11,4 +11,6 @@ const run = (name, dir, color) => {
 const procs = [run("api", "backend", 36), run("web", "frontend", 32)];
 const stop = () => { for (const p of procs) p.kill(); process.exit(0); };
 process.on("SIGINT", stop); process.on("SIGTERM", stop);
-console.log("\nOpen http://localhost:5173  (API on http://localhost:4000)\n");
+import os from "node:os";
+const lan = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === "IPv4" && !n.internal).map((n) => `http://${n.address}:5173`);
+console.log(`\nOpen http://localhost:5173${lan.length ? `   ·   other devices: ${lan.join("  ")}` : ""}\n`);

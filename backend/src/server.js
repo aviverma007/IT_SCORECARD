@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -57,4 +58,11 @@ schedule(process.env.ZALR_CRON, "zalr-vendors", !!process.env.ZALR_BASE_URL);
 schedule(process.env.ASSETS_CRON, "assets", !!process.env.SNIPEIT_TOKEN);
 
 const port = Number(process.env.PORT ?? 4000);
-app.listen(port, () => console.log(`IT Scorecard API on http://localhost:${port}`));
+app.listen(port, "0.0.0.0", () => {
+  const lan = Object.values(os.networkInterfaces()).flat()
+    .filter((n) => n && n.family === "IPv4" && !n.internal).map((n) => `http://${n.address}:${port}`);
+  console.log(`\nIT Scorecard is running`);
+  console.log(`  This computer:   http://localhost:${port}`);
+  for (const u of lan) console.log(`  Other devices:   ${u}   (same Wi-Fi / network)`);
+  console.log("");
+});

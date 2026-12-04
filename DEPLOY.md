@@ -17,8 +17,7 @@ Edit `backend\.env`: SQL_* (required), PORT, API_KEY, and later ZOHO_* / ZALR_* 
 
 ```bash
 npm run db:init        # creates the IT_SCORECARD database and tables
-npm run build          # builds frontend/dist/index.html
-npm start              # test: open http://SERVER-IP:4000
+npm start              # builds the screens if needed and prints the address for other devices
 ```
 
 ## 2. Keep it running (PM2)

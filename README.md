@@ -38,11 +38,21 @@ To save to SQL Server: copy `backend/.env.example` to `backend/.env`, fill `SQL_
 
 Every KPI tile is clickable (**View details**) and opens a drill-down; chart bars, donut slices and rows drill down too.
 
-## Hosting
+## Hosting / open from other devices on the same Wi-Fi
 
 ```bash
-npm run build && npm start     # screens + API on one port (4000)
+npm start      # builds the screens if needed, then serves screens + API on port 4000
 ```
+
+It prints the address for other devices, e.g. `Other devices: http://192.168.1.25:4000`.
+Open that on any phone or laptop on the same Wi-Fi / office network.
+
+If other devices can't open it (Windows):
+- First run: when Windows Firewall asks about Node.js, tick **Private networks** and Allow.
+- Your Wi-Fi must be set to **Private**: Settings → Network & internet → Wi-Fi → (your network) → Private network.
+- Or allow the port once (PowerShell as admin):
+  `New-NetFirewallRule -DisplayName "IT Scorecard" -Direction Inbound -Protocol TCP -LocalPort 4000 -Action Allow`
+- Guest / hotel Wi-Fi often blocks devices from seeing each other; use the office network.
 
 Full server guide (PM2, firewall, IIS URL, updates, troubleshooting): **[DEPLOY.md](DEPLOY.md)**.
 

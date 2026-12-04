@@ -1,13 +1,15 @@
 {
   "name": "it-scorecard",
   "private": true,
-  "description": "IT Scorecard – run everything from this folder",
+  "description": "IT Scorecard \u2013 run everything from this folder",
   "scripts": {
     "setup": "node scripts/check.mjs && npm install --prefix frontend && npm install --prefix backend",
     "dev": "node scripts/check.mjs && node scripts/dev.mjs",
     "build": "node scripts/check.mjs && npm run build --prefix frontend",
-    "start": "node scripts/check.mjs && npm start --prefix backend",
+    "start": "node scripts/check.mjs && node scripts/start.mjs",
     "db:init": "npm run db:init --prefix backend"
   },
-  "engines": { "node": ">=20.19.0" }
+  "engines": {
+    "node": ">=20.19.0"
+  }
 }
