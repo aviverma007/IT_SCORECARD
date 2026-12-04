@@ -9,7 +9,7 @@ import "dotenv/config";
 import { dbOk } from "./db.js";
 import * as repo from "./repo.js";
 import { SYNCS } from "./sync.js";
-import { itManagerConfigured, state as ticketFeed, syncTickets } from "./connectors/itmanager.js";
+import { scheduleTickets, state as ticketFeed, syncTickets, ticketsConfigured, ticketSource } from "./connectors/tickets.js";
 
 const app = express();
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(",") ?? true }));
@@ -25,15 +25,15 @@ const mod = (req, res, next) => (repo.MODULES.has(req.params.module) ? next() : 
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => { console.error(e); res.status(500).json({ error: e.message }); });
 
 // ok = the API is up. db = SQL Server reachable. Tabs fed by an API (tickets) work even without SQL.
-app.get("/api/health", wrap(async (_req, res) => res.json({ ok: true, db: await dbOk(), tickets: itManagerConfigured() || ticketFeed.tickets.length > 0, time: new Date().toISOString() })));
+app.get("/api/health", wrap(async (_req, res) => res.json({ ok: true, db: await dbOk(), tickets: ticketsConfigured() || ticketFeed.tickets.length > 0, time: new Date().toISOString() })));
 
 /* ── tickets: live from IT Manager (ServiceDesk Plus) ───────────────────── */
-const ticketsLive = () => itManagerConfigured() || ticketFeed.tickets.length > 0;
+const ticketsLive = () => ticketsConfigured() || ticketFeed.tickets.length > 0;
 app.get("/api/tickets/status", (_req, res) => res.json({
-  source: "IT Manager · ServiceDesk Plus", configured: itManagerConfigured(), count: ticketFeed.tickets.length,
-  lastOk: ticketFeed.lastOk, lastRun: ticketFeed.lastRun, error: ticketFeed.error, helpdesk: ticketFeed.helpdesk,
+  source: ticketSource(), configured: ticketsConfigured(), count: ticketFeed.tickets.length, total: ticketFeed.total,
+  lastOk: ticketFeed.lastOk, lastFull: ticketFeed.lastFull, lastRun: ticketFeed.lastRun, error: ticketFeed.error, helpdesk: ticketFeed.helpdesk,
 }));
-app.post("/api/sync/tickets", guard, wrap(async (_req, res) => res.json({ count: await syncTickets() })));
+app.post("/api/sync/tickets", guard, wrap(async (req, res) => res.json(await syncTickets({ full: req.query.full === "1" ? true : undefined }))));
 
 app.get("/api/data/:module", mod, wrap(async (req, res) => {
   if (req.params.module === "tickets" && ticketsLive()) return res.json(ticketFeed.tickets);
@@ -69,13 +69,7 @@ const schedule = (expr, name, enabled) => {
   cron.schedule(expr, () => SYNCS[name]().then((n) => console.log(`[sync] ${name}: ${n}`)).catch((e) => console.error(`[sync] ${name} failed:`, e.message)));
   console.log(`[sync] ${name} scheduled: ${expr}`);
 };
-if (itManagerConfigured()) {
-  const minutes = Math.max(1, Number(process.env.TICKETS_SYNC_MINUTES ?? 5));
-  const tick = () => syncTickets().then((n) => console.log(`[tickets] ${n} tickets from IT Manager`)).catch((e) => console.error(`[tickets] ${e.message}`));
-  setTimeout(tick, 2000);
-  setInterval(tick, minutes * 60e3).unref();
-  console.log(`[tickets] reading IT Manager every ${minutes} min`);
-}
+scheduleTickets();
 schedule(process.env.ZOHO_CRON, "zoho", !!process.env.ZOHO_REFRESH_TOKEN);
 schedule(process.env.ZALR_CRON, "zalr-budget", !!process.env.ZALR_BASE_URL);
 schedule(process.env.ZALR_CRON, "zalr-vendors", !!process.env.ZALR_BASE_URL);

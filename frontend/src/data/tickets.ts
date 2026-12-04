@@ -4,7 +4,7 @@ import { DEPARTMENTS, TECHNICIANS } from "./common";
 
 /** ServiceDesk Plus priorities are mapped to these; anything else passes through (e.g. "Not set"). */
 export type Priority = "Urgent" | "High" | "Medium" | "Low" | (string & {});
-export type TicketStatus = "Open" | "On Hold" | "Closed";
+export type TicketStatus = "Open" | "On Hold" | "Closed" | "Cancelled";
 export interface Ticket {
   id: string; subject: string; technician: string; requester: string; department: string; category: string; priority: Priority;
   status: TicketStatus; channel: string; createdAt: string; dueBy: string; closedAt: string; firstResponseHrs: number; resolutionHrs: number;
@@ -62,8 +62,10 @@ export function seedTickets(): Ticket[] {
 
 const NOW = () => { const d = new Date(TODAY); d.setHours(17, 0, 0, 0); return d; };
 const asDate = (s: string) => new Date(s.length > 10 ? s : `${s}T12:00`);
-/** A ticket is measured for SLA only when the helpdesk gave it a due time. */
-export const hasSla = (t: Ticket) => !!t.dueBy;
+export const isOpen = (t: Ticket) => t.status === "Open" || t.status === "On Hold";
+export const isClosed = (t: Ticket) => t.status === "Closed";
+/** Measured for SLA: has a due time and isn't cancelled (cancelled tickets count neither for nor against). */
+export const hasSla = (t: Ticket) => !!t.dueBy && t.status !== "Cancelled";
 /** Breached = closed after due, or still open past due. */
 export const isOverdue = (t: Ticket) => hasSla(t) && (t.status === "Closed" ? !!t.closedAt && asDate(t.closedAt) > asDate(t.dueBy) : NOW() > asDate(t.dueBy));
 export const slaMet = (t: Ticket) => hasSla(t) && t.status === "Closed" && !!t.closedAt && asDate(t.closedAt) <= asDate(t.dueBy);
