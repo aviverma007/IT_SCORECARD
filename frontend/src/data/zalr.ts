@@ -12,10 +12,12 @@ export interface BudgetLine {
   id: string; category: string; glCode: string; costCenter: string; owner: string; budget: number; committed: number; actual: number; monthly: number[];
   /* live from SAP ZALR: */ wbs?: string; company?: string; budgetHead?: string; purchasingGroup?: string; assigned?: number; available?: number;
   budgetBasic?: number; actualBasic?: number; committedBasic?: number; monthlyBasic?: number[]; source?: string;
+  assignedBasic?: number; availableBasic?: number; po?: number; poBasic?: number; plant?: string; hasBudget?: boolean;
 }
 export interface Txn {
   id: string; category: string; poNo: string; vendor: string; date: string; description: string; amount: number; type: "PO" | "Invoice" | "PO delivered" | "Non-PO actual";
   /* live from SAP ZALR: */ wbs?: string; amountBasic?: number; delivered?: number; stillToDeliver?: number; docNo?: string; docType?: string; invoiceNo?: string; item?: string;
+  /* PO lines: */ ord?: number; ordGst?: number; del?: number; delGst?: number; gl?: string;
 }
 
 const CATS: [string, string, number, string][] = [

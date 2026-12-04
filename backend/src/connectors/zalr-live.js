@@ -37,46 +37,65 @@ async function getJson(url, ms = 600_000) {
   return r.json();
 }
 
-/** ZALR rows → the scorecard's budget heads (one per IT WBS) and transactions (PO lines + actual postings). */
+/** ZALR rows → the scorecard's budget lines (one per IT WBS) and transactions (PO lines + actual postings).
+    Same rules as DASHBOARD_SWD's Cost page (scripts/build_cost_np.py + NonProjectView.tsx):
+    · department = purchasing group of the WBS (Summary "P.Grp Name" = EKNAM); IT = ZALR_IT_PGRP (default "IT")
+    · utilisation = assigned ÷ budget; actual PO = "Actual PO Sum" (excl GST: Basic Value of WE postings); non-PO = actual − PO
+    · PO lines: ordered / delivered with and without GST, still to deliver = ordered − delivered */
 export function toScorecard(rows) {
-  const head = new RegExp(env("ZALR_IT_HEAD", "^IT\\b"), "i");
+  const pgrp = env("ZALR_IT_PGRP", "IT").toLowerCase();
+  const head = env("ZALR_IT_HEAD") ? new RegExp(env("ZALR_IT_HEAD"), "i") : null;   // optional: pick by budget head instead
+  const isIt = (r) => (head ? head.test(txt(r.LVL2_DESC)) : txt(r.EKNAM).toLowerCase() === pgrp);
   // CALL_KEY is "np_summary HO1000-RE1060": the view, then the Non-Project definitions of that SAP call
   const view = (r) => txt(r.CALL_KEY).split(/\s+/)[0].toLowerCase();
   const up = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toUpperCase(), v])));
-  const summary = up.filter((r) => view(r) === "np_summary" && head.test(txt(r.LVL2_DESC)));
+  const by = { np_summary: [], np_po: [], np_total_actual: [] };
+  for (const r of up) by[view(r)]?.push(r);
+
   const lines = new Map();
-  for (const r of summary) {
+  for (const r of by.np_summary) {
     const k = wbsKey(r.PSPNR);
-    if (!k) continue;
-    const l = lines.get(k) ?? { id: k, wbs: txt(r.PSPNR), category: txt(r.POST1) || txt(r.PSPNR), glCode: txt(r.PSPNR), costCenter: txt(r.NAME1) || txt(r.WERKS), owner: txt(r.PROJ_DESC) || txt(r.PROJ_DEF),
-      company: txt(r.PROJ_DESC), budgetHead: txt(r.LVL2_DESC), purchasingGroup: txt(r.EKNAM),
-      budget: 0, actual: 0, committed: 0, assigned: 0, available: 0, budgetBasic: 0, actualBasic: 0, committedBasic: 0, monthly: Array(12).fill(0), monthlyBasic: Array(12).fill(0), source: "zalr" };
-    l.budget += num(r.O_BUDGET); l.actual += num(r.O_ACT); l.committed += num(r.O_COMIT); l.assigned += num(r.O_ASSI); l.available += num(r.O_AVAIL);
-    l.budgetBasic += num(r.O_BUDGET_BASIC); l.actualBasic += num(r.O_ACT_BASIC); l.committedBasic += num(r.O_COMIT_BASIC);
-    lines.set(k, l);
+    if (!k || lines.has(k) || !isIt(r)) continue;   // one Summary row per WBS (first wins, as the dashboard asserts)
+    lines.set(k, { id: k, wbs: txt(r.PSPNR), category: txt(r.POST1) || txt(r.PSPNR), glCode: txt(r.PSPNR), costCenter: txt(r.NAME1) || txt(r.WERKS), owner: txt(r.PROJ_DESC) || txt(r.PROJ_DEF),
+      company: txt(r.PROJ_DESC), budgetHead: txt(r.LVL2_DESC), purchasingGroup: txt(r.EKNAM), plant: txt(r.NAME1),
+      budget: num(r.O_BUDGET), budgetBasic: num(r.O_BUDGET_BASIC), assigned: num(r.O_ASSI), assignedBasic: num(r.O_ASSI_BASIC), actual: num(r.O_ACT), actualBasic: num(r.O_ACT_BASIC),
+      committed: num(r.O_COMIT), committedBasic: num(r.O_COMIT_BASIC), available: num(r.O_AVAIL), availableBasic: num(r.O_AVAIL_BASIC), po: num(r.ACT_PO), poBasic: 0,
+      monthly: Array(12).fill(0), monthlyBasic: Array(12).fill(0), hasBudget: true, source: "zalr" });
+  }
+  // WBS with IT PO lines but no Summary row: kept (no budget), like the dashboard
+  for (const r of by.np_po) {
+    const k = wbsKey(r.PSPNR);
+    if (!k || lines.has(k) || !(head ? false : txt(r.EKNAM).toLowerCase() === pgrp)) continue;
+    lines.set(k, { id: k, wbs: txt(r.PSPNR), category: txt(r.POST1) || txt(r.PSPNR), glCode: txt(r.PSPNR), costCenter: txt(r.NAME1_PO) || txt(r.NAME1), owner: txt(r.BUTXT), company: txt(r.BUTXT), budgetHead: "",
+      purchasingGroup: txt(r.EKNAM), plant: txt(r.NAME1), budget: 0, budgetBasic: 0, assigned: 0, assignedBasic: 0, actual: 0, actualBasic: 0, committed: 0, committedBasic: 0, available: 0, availableBasic: 0,
+      po: 0, poBasic: 0, monthly: Array(12).fill(0), monthlyBasic: Array(12).fill(0), hasBudget: false, source: "zalr" });
   }
   const txns = [];
-  const pos = up.filter((r) => view(r) === "np_po" && lines.has(wbsKey(r.PSPNR)));
-  for (const r of pos) {
+  for (const r of by.np_po) {
     const l = lines.get(wbsKey(r.PSPNR));
-    const still = num(r.STD_EXC);
+    if (!l) continue;
+    const ord = num(r.ORD_EXC), del = num(r.DEL_EXC);
     txns.push({ id: `PO-${id(r.EBELN)}-${id(r.EBELP)}-${l.id}`, wbs: l.wbs, category: l.category, poNo: id(r.EBELN), item: id(r.EBELP), vendor: txt(r.V_NAME), date: day(r.BEDAT),
-      description: txt(r.TXZ01), amount: r2(num(r.ORD_INC)), amountBasic: r2(num(r.ORD_EXC)), delivered: r2(num(r.DEL_INC)), stillToDeliver: r2(still), type: still > 0 ? "PO" : "PO delivered", source: "zalr" });
+      description: txt(r.TXZ01), gl: txt(r.TXT50), docType: txt(r.BSART), ord: r2(ord), ordGst: r2(num(r.ORD_INC)), del: r2(del), delGst: r2(num(r.DEL_INC)),
+      amount: r2(num(r.ORD_INC)), amountBasic: r2(ord), stillToDeliver: r2(ord - del), type: ord - del > 0.5 ? "PO" : "PO delivered", source: "zalr" });
   }
-  const acts = up.filter((r) => view(r) === "np_total_actual" && lines.has(wbsKey(r.PSPNR)));
-  acts.forEach((r, i) => {
+  by.np_total_actual.forEach((r, i) => {
     const l = lines.get(wbsKey(r.PSPNR));
+    if (!l?.hasBudget) return;
     const d = day(r.BUDAT) || day(r.BLDAT);
-    const gst = num(r.GST_AMT) || num(r.HSL), basic = num(r.BASIC) || num(r.HSL);
+    const gst = num(r.HSL), basic = num(r.BASIC), isPo = txt(r.BLART) === "WE";
+    if (isPo) l.poBasic += basic;
     const m = fyMonth(d);
     if (m >= 0) { l.monthly[m] += gst; l.monthlyBasic[m] += basic; }
-    txns.push({ id: `AC-${id(r.BELNR)}-${txt(r.GJAHR)}-${i}`, wbs: l.wbs, category: l.category, poNo: id(r.EBELN) || id(r.BELNR), docNo: id(r.BELNR), docType: txt(r.BLART), vendor: txt(r.V_NAME) || txt(r.EKNAM),
-      date: d, description: txt(r.SGTXT) || txt(r.BKTXT) || txt(r.TXT50), amount: r2(gst), amountBasic: r2(basic), invoiceNo: txt(r.XBLNR), type: txt(r.BLART) === "WE" ? "Invoice" : "Non-PO actual", source: "zalr" });
+    txns.push({ id: `AC-${id(r.BELNR)}-${txt(r.GJAHR)}-${i}`, wbs: l.wbs, category: l.category, poNo: id(r.EBELN) || id(r.BELNR), docNo: id(r.BELNR), docType: txt(r.BLART), vendor: txt(r.V_NAME),
+      date: d, description: txt(r.SGTXT) || txt(r.BKTXT) || txt(r.TXT50), gl: txt(r.TXT50), amount: r2(gst), amountBasic: r2(basic), invoiceNo: txt(r.XBLNR), type: isPo ? "Invoice" : "Non-PO actual", source: "zalr" });
   });
-  const out = [...lines.values()].map((l) => ({ ...l, budget: r2(l.budget), actual: r2(l.actual), committed: r2(l.committed), assigned: r2(l.assigned), available: r2(l.available),
-    budgetBasic: r2(l.budgetBasic), actualBasic: r2(l.actualBasic), committedBasic: r2(l.committedBasic), monthly: l.monthly.map(r2), monthlyBasic: l.monthlyBasic.map(r2) }));
-  out.sort((a, b) => b.budget - a.budget);
-  return { lines: out, txns, stats: { rows: rows.length, summaryRows: summary.length, poLines: pos.length, postings: acts.length, heads: [...new Set(up.filter((r) => view(r) === "np_summary").map((r) => txt(r.LVL2_DESC)))].filter(Boolean),
+  const R = (o, keys) => { for (const k of keys) o[k] = r2(o[k]); return o; };
+  const out = [...lines.values()].map((l) => R({ ...l, monthly: l.monthly.map(r2), monthlyBasic: l.monthlyBasic.map(r2) },
+    ["budget", "budgetBasic", "assigned", "assignedBasic", "actual", "actualBasic", "committed", "committedBasic", "available", "availableBasic", "po", "poBasic"]));
+  out.sort((a, b) => b.assigned - a.assigned || b.budget - a.budget);
+  return { lines: out, txns, stats: { rows: rows.length, summaryRows: by.np_summary.length, poLines: txns.filter((t) => t.ord !== undefined).length, postings: txns.filter((t) => t.ord === undefined).length,
+    heads: [...new Set(by.np_summary.map((r) => txt(r.LVL2_DESC)))].filter(Boolean), groups: [...new Set(by.np_summary.map((r) => txt(r.EKNAM)))].filter(Boolean),
     views: Object.entries(up.reduce((m, r) => ((m[view(r) || "?"] = (m[view(r) || "?"] ?? 0) + 1), m), {})).map(([k, n]) => `${k} ${n}`) } };
 }
 
@@ -90,7 +109,7 @@ export async function syncZalr({ force = false } = {}) {
     if (!force && loadId !== null && loadId === zalrState.loadId && zalrState.lines.length) { zalrState.error = ""; return { ok: true, changed: false, loadId }; }
     const ans = await getJson(`${base()}/zalr_np/rows`);
     const { lines, txns, stats } = toScorecard(ans.rows ?? []);
-    if (!lines.length) throw new Error(`no IT budget heads in ZALR (${stats.rows} rows; views: ${stats.views.join(", ")}; budget heads seen: ${stats.heads.slice(0, 8).join(", ") || "none"})`);
+    if (!lines.length) throw new Error(`no IT WBS in ZALR (${stats.rows} rows; views: ${stats.views.join(", ")}; purchasing groups seen: ${stats.groups.slice(0, 12).join(", ") || "none"})`);
     Object.assign(zalrState, { lines, txns, stats, asOn: ans.asOn ?? null, loadId: ans.loadId ?? loadId, lastOk: new Date().toISOString(), error: "" });
     save();
     console.log(`[zalr] IT budget: ${lines.length} WBS, ${txns.length} PO lines + postings (SAP load ${zalrState.loadId}, as on ${zalrState.asOn})`);
