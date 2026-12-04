@@ -1,7 +1,7 @@
 /* Runs db/schema.sql batch by batch (split on GO). Connects to master first so it can create the database. */
 import fs from "node:fs";
 import sql from "mssql";
-import "dotenv/config";
+import "./env.js";
 
 const text = fs.readFileSync(new URL("../db/schema.sql", import.meta.url), "utf8");
 const batches = text.split(/^\s*GO\s*$/im).map((b) => b.trim()).filter(Boolean);

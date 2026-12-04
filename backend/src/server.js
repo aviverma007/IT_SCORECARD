@@ -5,8 +5,8 @@ import express from "express";
 import cors from "cors";
 import compression from "compression";
 import cron from "node-cron";
-import "dotenv/config";
-import { dbOk } from "./db.js";
+import { ENV_FILE, ENV_FOUND } from "./env.js";
+import { dbOk, sqlConfigured } from "./db.js";
 import * as repo from "./repo.js";
 import { SYNCS } from "./sync.js";
 import { scheduleTickets, state as ticketFeed, syncTickets, ticketsConfigured, ticketSource } from "./connectors/tickets.js";
@@ -82,7 +82,11 @@ const server = app.listen(port, "0.0.0.0", () => {
   console.log(`\nIT Scorecard is running`);
   console.log(`  This computer:   http://localhost:${port}`);
   for (const u of lan) console.log(`  Other devices:   ${u}   (same Wi-Fi / network)`);
+  console.log(`  Settings file:   ${ENV_FILE}${ENV_FOUND ? "" : "   ✖ NOT FOUND – copy .env.example to .env here"}`);
+  console.log(`  Tickets:         ${ticketsConfigured() ? `✔ ${ticketSource()}` : "✖ not connected – add SDP_* keys to the settings file (showing sample data)"}`);
+  console.log(`  SQL Server:      ${sqlConfigured() ? `${process.env.SQL_SERVER} / ${process.env.SQL_DATABASE ?? "IT_SCORECARD"}` : "not set (other tabs save in the browser)"}`);
   console.log("");
+  if (sqlConfigured()) dbOk().then((ok) => console.log(ok ? "  SQL Server:      ✔ connected" : "  SQL Server:      ✖ can't log in – check SQL_* in the settings file"));
 });
 server.on("error", (e) => {
   if (e.code === "EADDRINUSE") {

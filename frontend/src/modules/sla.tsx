@@ -151,7 +151,7 @@ export default function SlaView() {
           <button type="button" className="btn btn-sm ml-auto" onClick={syncNow} disabled={syncing}><RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> {syncing ? "Syncing…" : "Sync now"}</button>
         </div>
       ) : (
-        <Notice tone="warn">Showing sample tickets. To show real ServiceDesk Plus tickets, set IT_MANAGER_URL, IT_MANAGER_USER and IT_MANAGER_PASSWORD in backend/.env and restart (npm start).</Notice>
+        <Notice tone="warn">Showing sample tickets. To show real ServiceDesk Plus tickets, add the SDP_* keys (same as IT Manager) to backend/.env and restart with npm start. The terminal shows which settings file it read.</Notice>
       )}
 
       {!live && <EditTools name="Tickets" fields={fields} rows={col.rows} onAdd={() => setAdding(true)} addLabel="Add ticket" onImport={col.importRows} onReset={col.reset} idKey="id" />}

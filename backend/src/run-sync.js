@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./env.js";
 import { SYNCS } from "./sync.js";
 for (const name of process.argv.slice(2)) {
   if (!SYNCS[name]) { console.error(`Unknown sync ${name}. Use: ${Object.keys(SYNCS).join(", ")}`); process.exit(1); }
