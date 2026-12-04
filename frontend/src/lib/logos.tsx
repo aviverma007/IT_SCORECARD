@@ -82,3 +82,54 @@ export async function uploadLogos(files: File[], mode: "append" | "replace" = "a
   await refreshLogos();
   return count;
 }
+
+/* Main colour of a logo (for tinting rows and cards), cached per image. */
+const colorCache = new Map<string, string | null>();
+function dominantColor(src: string): Promise<string | null> {
+  if (colorCache.has(src)) return Promise.resolve(colorCache.get(src)!);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas"); c.width = c.height = 32;
+        const g = c.getContext("2d", { willReadFrequently: true })!; g.drawImage(img, 0, 0, 32, 32);
+        const d = g.getImageData(0, 0, 32, 32).data; const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
+        for (let i = 0; i < d.length; i += 4) {
+          const [r, gg, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
+          if (a < 128 || (r > 235 && gg > 235 && b > 235)) continue; // skip transparent and white
+          const sat = Math.max(r, gg, b) - Math.min(r, gg, b);
+          const k = ((r >> 5) << 6) | ((gg >> 5) << 3) | (b >> 5);
+          const e = bins.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
+          const w = 1 + sat / 40; e.n += w; e.r += r * w; e.g += gg * w; e.b += b * w; bins.set(k, e);
+        }
+        const top = [...bins.values()].sort((a, b) => b.n - a.n)[0];
+        const hex = top ? `#${[top.r, top.g, top.b].map((v) => Math.round(v / top.n).toString(16).padStart(2, "0")).join("")}` : null;
+        colorCache.set(src, hex); resolve(hex);
+      } catch { colorCache.set(src, null); resolve(null); }
+    };
+    img.onerror = () => { colorCache.set(src, null); resolve(null); };
+    img.src = src;
+  });
+}
+export function useLogoColor(name: string, code?: string) {
+  const m = useLogos();
+  const src = logoOf(m, name, code);
+  const [color, setColor] = useState<string | null>(() => (src ? colorCache.get(src) ?? null : null));
+  useEffect(() => {
+    if (!src) { setColor(null); return; }
+    let live = true;
+    void dominantColor(src).then((c) => { if (live) setColor(c); });
+    return () => { live = false; };
+  }, [src]);
+  return color;
+}
+/** Big logo that fills its box (cards, hero). */
+export function LogoFill({ name, code, className }: { name: string; code?: string; className?: string }) {
+  const m = useLogos();
+  const src = logoOf(m, name, code);
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return src ? <img src={src} alt="" draggable={false} className={cn("object-contain", className)} />
+    : <span className={cn("grid place-items-center rounded-[22%] text-[clamp(28px,4vw,52px)] font-semibold", className)} style={{ background: `hsl(${h} 55% 88%)`, color: `hsl(${h} 45% 26%)` }}>
+        {name.replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
+      </span>;
+}

@@ -5,6 +5,6 @@ export {
   ArrowUpRight, Laptop, Wrench, Clock, CircleCheck, Activity, Star, MapPin, FileSpreadsheet, Save, Calendar,
   Package, Layers, Database, Info, Monitor, RefreshCw, Menu, Timer, Ticket, UserRound, ArrowUp, ArrowDown, CircleDot,
   TriangleExclamationPoint as Alert, ListFilter as Filter, Trash, ShieldExclamationPoint as ShieldAlert,
-  CircleExclamationPoint as CircleAlert, Building, Lock, RotateCcw, Image, House, Mail, Phone, Camera, IdCard, Sparkles, ArrowRight, UsersRound, Briefcase, CalendarDays,
+  CircleExclamationPoint as CircleAlert, Building, Lock, RotateCcw, Image, House, ArrowLeft, Mail, Phone, Camera, IdCard, Sparkles, ArrowRight, UsersRound, Briefcase, CalendarDays,
 } from "lucide-react";
 export type { LucideIcon } from "lucide-react";

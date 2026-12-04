@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,9 +42,18 @@ app.get("/api/tickets/status", (_req, res) => res.json({
 }));
 app.post("/api/sync/tickets", guard, wrap(async (req, res) => res.json(await syncTickets({ full: req.query.full === "1" ? true : undefined }))));
 
+// Starting data shipped in the repo: saved into the store the first time a module is read empty.
+const SEEDS = { applications: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/src/data/applications.json") };
 app.get("/api/data/:module", mod, wrap(async (req, res) => {
   if (req.params.module === "tickets" && ticketsLive()) return res.json(ticketFeed.tickets);
-  res.json(await repo.list(req.params.module));
+  let rows = await repo.list(req.params.module);
+  const seed = SEEDS[req.params.module];
+  if (!rows.length && seed && fs.existsSync(seed)) {
+    const data = JSON.parse(fs.readFileSync(seed, "utf8"));
+    await repo.bulk(req.params.module, data, { mode: "replace", source: "seed", user: "system" });
+    rows = await repo.list(req.params.module);
+  }
+  res.json(rows);
 }));
 // tickets come from the helpdesk: edit them there, not here
 const readOnly = (req, res, next) => (req.params.module === "tickets" && ticketsLive() ? res.status(409).json({ error: "Tickets come from ServiceDesk Plus via IT Manager and are read-only here." }) : next());
