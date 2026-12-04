@@ -14,7 +14,7 @@ const KEEP = 25000;
 
 export const ticketsConfigured = () => sdpConfigured() || itManagerConfigured();
 export const ticketSource = () => (sdpConfigured() ? `ServiceDesk Plus${itManagerConfigured() ? " · app tags from IT Manager" : ""}` : itManagerConfigured() ? "ServiceDesk Plus via IT Manager" : "not connected");
-export const state = { tickets: [], lastOk: null, lastFull: null, lastRun: null, error: "", total: 0, helpdesk: null };
+export const state = { tickets: [], lastOk: null, lastFull: null, lastRun: null, error: "", total: 0, helpdesk: null, progress: null };
 
 try {
   const c = JSON.parse(fs.readFileSync(CACHE, "utf8"));
@@ -29,7 +29,14 @@ const save = () => {
 async function fromServiceDesk(full) {
   const prev = new Map(state.tickets.map((t) => [t.sdpId, t]));
   const known = new Map([...prev].map(([id, t]) => [id, t]));
-  const { tickets, total } = await fetchSdpTickets({ pages: full ? undefined : 3, known });
+  const started = Date.now();
+  const { tickets, total } = await fetchSdpTickets({
+    pages: full ? undefined : 3, known,
+    onProgress: (p) => {
+      state.progress = { ...p, full, seconds: Math.round((Date.now() - started) / 1000) };
+      if (full && p.page % 20 === 0) console.log(`[tickets] full sync… ${p.tickets.toLocaleString("en-IN")} tickets so far (back to ${p.oldest.slice(0, 10)}), ${state.progress.seconds}s`);
+    },
+  });
   let tags = null;
   if (itManagerConfigured()) {
     try {
@@ -65,16 +72,19 @@ export function syncTickets({ full } = {}) {
   if (running) return running;
   // full walk on first run, when asked, or every ~6 h; otherwise just the newest 300 tickets
   const doFull = full ?? (!state.tickets.length || !state.lastFull || Date.now() - new Date(state.lastFull).getTime() > 6 * 36e5);
+  if (doFull) console.log("[tickets] full sync started (first run takes 1–3 min)…");
   running = (async () => {
     state.lastRun = new Date().toISOString();
     try {
       const r = sdpConfigured() ? await fromServiceDesk(doFull) : await fromItManager();
       state.lastOk = new Date().toISOString();
       state.error = "";
+      state.progress = null;
       save();
       return { ...r, count: state.tickets.length, full: doFull };
     } catch (e) {
       state.error = String(e.message ?? e);
+      state.progress = null;
       throw e;
     } finally {
       running = null;

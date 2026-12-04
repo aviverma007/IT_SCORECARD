@@ -56,7 +56,7 @@ const FIELDS = ["display_id", "subject", "status", "priority", "category", "subc
 
 /** Newest-first walk over requests until older than SDP_SYNC_DAYS (or `pages` pages). Fills category/priority from
  *  request details for open tickets the list left without them (capped by SDP_DETAIL_LIMIT per run). */
-export async function fetchSdpTickets({ pages, known } = {}) {
+export async function fetchSdpTickets({ pages, known, onProgress } = {}) {
   const days = Number(env("SDP_SYNC_DAYS", "365")) || 365;
   const stopAt = new Date(Date.now() - days * 864e5).toISOString();
   const maxPages = pages ?? (Number(env("SDP_MAX_PAGES", "400")) || 400);
@@ -73,6 +73,7 @@ export async function fetchSdpTickets({ pages, known } = {}) {
     const rows = j.requests ?? [];
     let older = false;
     for (const r of rows) { const t = toTicket(r); if (t.createdAt && t.createdAt < stopAt) { older = true; break; } out.push(t); }
+    onProgress?.({ page: page + 1, tickets: out.length, total, oldest: out.at(-1)?.createdAt ?? "" });
     if (older || !j.list_info?.has_more_rows || !rows.length) break;
   }
   let budget = Number(env("SDP_DETAIL_LIMIT", "150")) || 0;

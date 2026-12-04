@@ -31,7 +31,7 @@ app.get("/api/health", wrap(async (_req, res) => res.json({ ok: true, db: await 
 const ticketsLive = () => ticketsConfigured() || ticketFeed.tickets.length > 0;
 app.get("/api/tickets/status", (_req, res) => res.json({
   source: ticketSource(), configured: ticketsConfigured(), count: ticketFeed.tickets.length, total: ticketFeed.total,
-  lastOk: ticketFeed.lastOk, lastFull: ticketFeed.lastFull, lastRun: ticketFeed.lastRun, error: ticketFeed.error, helpdesk: ticketFeed.helpdesk,
+  syncing: ticketFeed.progress, lastOk: ticketFeed.lastOk, lastFull: ticketFeed.lastFull, lastRun: ticketFeed.lastRun, error: ticketFeed.error, helpdesk: ticketFeed.helpdesk,
 }));
 app.post("/api/sync/tickets", guard, wrap(async (req, res) => res.json(await syncTickets({ full: req.query.full === "1" ? true : undefined }))));
 
