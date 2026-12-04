@@ -14,7 +14,7 @@ import type { Field } from "@/lib/fields";
 import { date, dateShort, num, pct, TODAY } from "@/lib/format";
 import { AppLogo } from "@/lib/logos";
 import { useApp, useCollection } from "@/lib/store";
-import { AppWindow, Camera, Download, IdCard, Mail, Pencil, Phone, Plus, RotateCcw, Ticket as TicketIcon, Users } from "@/lib/icons";
+import { AppWindow, Camera, Download, IdCard, Mail, Pencil, Phone, Plus, Trash, Ticket as TicketIcon, Users } from "@/lib/icons";
 
 const fields: Field<TeamMember>[] = [
   { key: "name", label: "Name", required: true },
@@ -148,6 +148,13 @@ export default function TeamView() {
     col.importRows(col.source === "sample" ? [...col.rows, ...add] : add, "append"); // keep the sample member when saving for the first time
   }, [col.ready, tickets.ready, realTickets, technicians.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const del = (id: string) => {
+    const m = col.rows.find((x) => x.id === id);
+    if (m && tickets.rows.some((t) => isMember(m, t.technician))) { col.upsert({ ...m, status: "left" }); toast(`${m.name} handles tickets, so they're marked as left (see "Include former")`); }
+    else { col.remove(id); toast(`${m?.name ?? "Member"} removed`); }
+    setEditing(null); setConfirm(null); if (sel?.id === id) setSel(null);
+  };
   const save = (m: TeamMember) => { col.upsert(m); setEditing(null); if (sel?.id === m.id) setSel(m); toast(`${m.name} saved`); };
 
   return (
@@ -163,7 +170,6 @@ export default function TeamView() {
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing(blankMember({ strap: STRAPS[col.rows.length % STRAPS.length] }))}><Plus size={15} /> Add member</button>
           <span className="text-[11.5px] text-muted">Everyone who handles tickets in ServiceDesk is added automatically.</span>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => exportXlsx("Team", fields, col.rows)}><Download size={15} /> Export</button>
-          <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => col.reset()}><RotateCcw size={14} /> Reset to sample</button>
         </div>
       )}
 
@@ -192,14 +198,29 @@ export default function TeamView() {
         {rows.map((m) => {
           const s = st(m);
           return (
-            <motion.article key={m.id} variants={itemV} layout onClick={() => setSel(m)} className="card flex cursor-pointer flex-col gap-3 p-4 transition-transform hover:-translate-y-0.5">
+            <motion.article key={m.id} variants={itemV} layout onClick={() => setSel(m)} className="card group relative flex cursor-pointer flex-col gap-3 p-4 transition-transform hover:-translate-y-0.5" onMouseLeave={() => confirm === m.id && setConfirm(null)}>
+              {edit && (
+                <div className="absolute right-3 top-3 z-10 flex gap-1.5 rounded-full bg-card/95 p-1 opacity-0 shadow-pop transition-opacity focus-within:opacity-100 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
+                  {confirm === m.id ? (
+                    <>
+                      <span className="self-center pl-2 text-[12px] font-semibold text-bad">Delete {m.name.split(" ")[0]}?</span>
+                      <button type="button" className="btn btn-sm h-8 bg-bad text-white hover:bg-bad" onClick={() => del(m.id)}>Yes, delete</button>
+                      <button type="button" className="btn btn-sm btn-ghost h-8" onClick={() => setConfirm(null)}>Cancel</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="btn btn-sm h-8" onClick={() => setEditing(m)}><Pencil size={13} /> Edit</button>
+                      <button type="button" className="btn btn-sm btn-ghost h-8 text-bad" aria-label={`Delete ${m.name}`} onClick={() => setConfirm(m.id)}><Trash size={13} /> Delete</button>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="flex items-center gap-3">
                 <Face m={m} size={50} />
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate text-[15.5px] font-semibold">{m.name}</h3>
                   {m.title && <p className="truncate text-[12.5px] text-muted">{m.title}</p>}
                 </div>
-                {edit && <button type="button" aria-label={`Edit ${m.name}`} className="btn btn-ghost h-8 w-8 p-0" onClick={(e) => { e.stopPropagation(); setEditing(m); }}><Pencil size={14} /></button>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Pill tone={m.role === "Admin" ? "accent" : m.role === "Lead" ? "info" : "muted"}>{m.role}</Pill>
@@ -275,12 +296,7 @@ export default function TeamView() {
       </Sheet>
 
       <EditDialog open={!!editing} title={editing && col.rows.some((m) => m.id === editing.id) ? `Edit ${editing.name}` : "Add team member"} fields={fields} row={editing}
-        onClose={() => setEditing(null)} onSave={(m) => save({ ...editing!, ...m })} onDelete={(id) => {
-          const m = col.rows.find((x) => x.id === id);
-          if (m && tickets.rows.some((t) => isMember(m, t.technician))) { col.upsert({ ...m, status: "left" }); toast(`${m.name} handles tickets, so they're marked as left (see "Include former")`); }
-          else { col.remove(id); toast("Removed from team"); }
-          setEditing(null);
-        }} />
+        onClose={() => setEditing(null)} onSave={(m) => save({ ...editing!, ...m })} onDelete={del} />
     </>
   );
 }

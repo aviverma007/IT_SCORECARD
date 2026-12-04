@@ -19,7 +19,7 @@ import { date, dateShort, num, pct, TODAY } from "@/lib/format";
 import { useApp, useCollection } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AppLogo, uploadLogos, useLogos } from "@/lib/logos";
-import { Activity, AppWindow, ArrowUpRight, CircleCheck, Download, FileSpreadsheet, Image as ImageIcon, Pencil, Plus, RotateCcw, Ticket as TicketIcon, Users, Wrench } from "@/lib/icons";
+import { Activity, AppWindow, ArrowUpRight, CircleCheck, Download, FileSpreadsheet, Image as ImageIcon, Pencil, Plus, Ticket as TicketIcon, Users, Wrench } from "@/lib/icons";
 
 const TONE: Record<AppStatus, Tone> = { live: "ok", uat: "info", testing: "info", development: "accent", planning: "muted", maintenance: "warn", "on-hold": "warn", retired: "muted" };
 const COLOR: Record<AppStatus, string> = { live: "var(--accent-700)", uat: "#3b6fd6", testing: "#6f8fe0", development: "var(--accent-400)", planning: "#8d9a92", maintenance: "#e0a030", "on-hold": "#d0644f", retired: "#b8c0bb" };
@@ -226,7 +226,6 @@ export default function AppsView() {
           <button type="button" className="btn btn-sm" onClick={() => logoRef.current?.click()}><ImageIcon size={15} /> Upload logos (.zip)</button>
           <span className="text-[11.5px] text-muted">{logos.size ? `${rows.filter((a) => logos.has(a.name.toLowerCase().replace(/[^a-z0-9]/g, ""))).length} of ${rows.length} apps have a logo` : "No logos yet"}</span>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => exportXlsx("Applications", fields, col.rows)}><Download size={15} /> Export</button>
-          <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => { col.reset(); users.reset(); }}><RotateCcw size={14} /> Reset to sample</button>
         </div>
       ) : null}
       {st("maintenance").length > 0 && <Notice tone="warn">In maintenance: {st("maintenance").map((a) => a.name).join(", ")}.</Notice>}
