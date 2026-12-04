@@ -12,6 +12,14 @@ const newest = (dir) => {
   }
   return t;
 };
+// After a git pull that added packages: install them first (compares package-lock with what's installed).
+for (const dir of ["backend", "frontend"]) {
+  const lock = path.join(dir, "package-lock.json"), installed = path.join(dir, "node_modules/.package-lock.json");
+  if (fs.existsSync(lock) && (!fs.existsSync(installed) || fs.statSync(lock).mtimeMs > fs.statSync(installed).mtimeMs)) {
+    console.log(`Installing packages for ${dir} (new or changed after git pull)…`);
+    execSync("npm install --no-audit --no-fund", { cwd: dir, stdio: "inherit" });
+  }
+}
 const stale = !fs.existsSync(dist) || newest("frontend/src") > fs.statSync(dist).mtimeMs;
 if (stale) {
   console.log("Building the screens (first start or code changed)…");
