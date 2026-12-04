@@ -93,9 +93,10 @@ export function syncTickets({ full } = {}) {
   return running;
 }
 
+export const syncMinutes = () => Math.max(2, Number(env("SDP_SYNC_MINUTES", env("TICKETS_SYNC_MINUTES", "10"))) || 10);
 export function scheduleTickets() {
   if (!ticketsConfigured()) return;
-  const minutes = Math.max(2, Number(env("SDP_SYNC_MINUTES", env("TICKETS_SYNC_MINUTES", "10"))) || 10);
+  const minutes = syncMinutes();
   const tick = () => syncTickets().then((r) => console.log(`[tickets] ${r.full ? "full" : "quick"} sync: ${r.fetched} fetched, ${r.count} kept`)).catch((e) => console.error(`[tickets] ${e.message}`));
   setTimeout(tick, 3000);
   setInterval(tick, minutes * 60e3).unref();

@@ -9,7 +9,7 @@ import { ENV_FILE, ENV_FOUND, ENV_NOTE, missing } from "./env.js";
 import { dbOk, sqlConfigured } from "./db.js";
 import * as repo from "./repo.js";
 import { SYNCS } from "./sync.js";
-import { scheduleTickets, state as ticketFeed, syncTickets, ticketsConfigured, ticketSource } from "./connectors/tickets.js";
+import { scheduleTickets, state as ticketFeed, syncMinutes, syncTickets, ticketsConfigured, ticketSource } from "./connectors/tickets.js";
 
 const app = express();
 app.use(cors({ origin: process.env.CORS_ORIGIN?.split(",") ?? true }));
@@ -30,7 +30,7 @@ app.get("/api/health", wrap(async (_req, res) => res.json({ ok: true, db: await 
 /* ── tickets: live from IT Manager (ServiceDesk Plus) ───────────────────── */
 const ticketsLive = () => ticketsConfigured() || ticketFeed.tickets.length > 0;
 app.get("/api/tickets/status", (_req, res) => res.json({
-  source: ticketSource(), configured: ticketsConfigured(), count: ticketFeed.tickets.length, total: ticketFeed.total,
+  source: ticketSource(), configured: ticketsConfigured(), everyMinutes: syncMinutes(), count: ticketFeed.tickets.length, total: ticketFeed.total,
   syncing: ticketFeed.progress, lastOk: ticketFeed.lastOk, lastFull: ticketFeed.lastFull, lastRun: ticketFeed.lastRun, error: ticketFeed.error, helpdesk: ticketFeed.helpdesk,
 }));
 app.post("/api/sync/tickets", guard, wrap(async (req, res) => res.json(await syncTickets({ full: req.query.full === "1" ? true : undefined }))));

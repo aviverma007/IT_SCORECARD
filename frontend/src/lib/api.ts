@@ -45,8 +45,9 @@ export const api = {
 };
 
 export interface TicketFeedStatus {
-  source: string; configured: boolean; count: number; total?: number; lastOk: string | null; lastFull?: string | null; lastRun: string | null; error: string;
+  source: string; configured: boolean; everyMinutes?: number; count: number; total?: number; lastOk: string | null; lastFull?: string | null; lastRun: string | null; error: string;
   helpdesk: { lastOk: string | null; total: number; error: string } | null;
+  syncing?: { page: number; tickets: number; total: number; full: boolean; seconds: number } | null;
 }
 
 export const local = {

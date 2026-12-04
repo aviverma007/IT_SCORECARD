@@ -102,7 +102,13 @@ export function useCollection<T extends { id: string }>(key: string, seed: () =>
 
   const reset = useCallback(() => { local.clear(key); setRows(seedRef.current()); setSource("sample"); }, [key]);
 
-  return { rows, upsert, remove, importRows, reset, commit, source };
+  /** Re-read from the server (used by live tabs after a background sync). */
+  const refresh = useCallback(async () => {
+    if (!live.current) return false;
+    try { const r = await api.list<T>(key); setRows(r); return true; } catch { return false; }
+  }, [key]);
+
+  return { rows, upsert, remove, importRows, reset, commit, source, refresh };
 }
 
 /** A single editable value (targets, notes) kept with the data. */
