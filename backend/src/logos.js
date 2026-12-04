@@ -7,23 +7,32 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 
-const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/logos");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const DIR = path.join(ROOT, "data/logos"); // uploaded from the app (wins)
+const BUNDLED = path.join(ROOT, "logos"); // shipped in the repo: logos/in-house, logos/vendor
 const OK = /\.(png|svg|jpe?g|webp|gif)$/i;
 const safe = (n) => path.basename(String(n)).replace(/[^\w .&()+-]/g, "_").slice(0, 120);
 
 export const logos = express.Router();
 
+/** file name → full path; uploaded logos override bundled ones with the same name. */
+function all() {
+  const m = new Map();
+  const walk = (d) => { if (!fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (OK.test(e.name)) m.set(e.name, p); } };
+  walk(BUNDLED); walk(DIR);
+  return m;
+}
+
 logos.get("/", (_req, res) => {
-  const files = fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((f) => OK.test(f)) : [];
-  res.json(files.map((f) => ({ file: f, url: `/api/logos/${encodeURIComponent(f)}`, v: Math.round(fs.statSync(path.join(DIR, f)).mtimeMs) })));
+  res.json([...all()].map(([f, p]) => ({ file: f, url: `/api/logos/${encodeURIComponent(f)}`, v: Math.round(fs.statSync(p).mtimeMs) })));
 });
 
 logos.get("/:file", (req, res) => {
-  const f = safe(req.params.file);
-  if (!OK.test(f) || !fs.existsSync(path.join(DIR, f))) return res.status(404).end();
+  const p = all().get(safe(req.params.file));
+  if (!p) return res.status(404).end();
   res.setHeader("Cache-Control", "public, max-age=3600");
-  if (/\.svg$/i.test(f)) res.setHeader("Content-Security-Policy", "script-src 'none'");
-  res.sendFile(path.join(DIR, f));
+  if (/\.svg$/i.test(p)) res.setHeader("Content-Security-Policy", "script-src 'none'");
+  res.sendFile(p);
 });
 
 /** body: { files: [{ name, data (base64) }], mode?: "replace" | "append" } */
