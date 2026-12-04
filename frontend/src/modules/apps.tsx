@@ -18,7 +18,8 @@ import { coerce } from "@/lib/fields";
 import { date, dateShort, num, pct, TODAY } from "@/lib/format";
 import { useApp, useCollection } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Activity, AppWindow, ArrowUpRight, CircleCheck, Download, FileSpreadsheet, Pencil, Plus, RotateCcw, Ticket as TicketIcon, Users, Wrench } from "@/lib/icons";
+import { AppLogo, uploadLogos, useLogos } from "@/lib/logos";
+import { Activity, AppWindow, ArrowUpRight, CircleCheck, Download, FileSpreadsheet, Image as ImageIcon, Pencil, Plus, RotateCcw, Ticket as TicketIcon, Users, Wrench } from "@/lib/icons";
 
 const TONE: Record<AppStatus, Tone> = { live: "ok", uat: "info", testing: "info", development: "accent", planning: "muted", maintenance: "warn", "on-hold": "warn", retired: "muted" };
 const COLOR: Record<AppStatus, string> = { live: "var(--accent-700)", uat: "#3b6fd6", testing: "#6f8fe0", development: "var(--accent-400)", planning: "#8d9a92", maintenance: "#e0a030", "on-hold": "#d0644f", retired: "#b8c0bb" };
@@ -106,6 +107,12 @@ export default function AppsView() {
   const [adding, setAdding] = useState(false);
   const [preview, setPreview] = useState<ReturnType<typeof readWorkbook> & { file: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const logoRef = useRef<HTMLInputElement>(null);
+  const logos = useLogos();
+  const onLogos = async (files: File[]) => {
+    try { const n = await uploadLogos(files); toast(`Saved ${n} logos`); }
+    catch (e) { toast((e as Error).message); }
+  };
 
   /* helpdesk tickets per application (same idea as IT Manager's tagging: app name + ticket keywords) */
   const perApp = useMemo(() => {
@@ -167,7 +174,7 @@ export default function AppsView() {
       <motion.article layout whileHover={{ y: -3 }} transition={{ duration: 0.3, ease: CALM }} onClick={() => setSel(a)}
         className="card flex cursor-pointer flex-col gap-2.5 p-4 shadow-[inset_0_0_0_1px_var(--line),var(--shadow)]">
         <div className="flex items-start gap-2">
-          <span className="mt-1 h-2.5 w-2.5 flex-none rounded-full" style={{ background: COLOR[a.status] }} />
+          <AppLogo name={a.name} code={a.code} size={42} />
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-[15px] font-semibold leading-tight">{a.name}</h3>
             <p className="truncate text-[12px] text-faint">{a.tagline || a.category}</p>
@@ -203,17 +210,21 @@ export default function AppsView() {
       </PageHeader>
 
       <input ref={fileRef} type="file" accept=".xlsb,.xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} />
+      <input ref={logoRef} type="file" multiple accept=".zip,.png,.svg,.jpg,.jpeg,.webp" className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) void onLogos(f); e.target.value = ""; }} />
       {sample ? (
         <motion.div variants={itemV} className="card flex flex-wrap items-center gap-3 border-[1.5px] border-dashed border-accent-400 bg-accent-soft/50 p-4">
           <FileSpreadsheet size={22} className="text-accent-ink" />
           <p className="min-w-0 flex-1 text-[13.5px]"><b>Showing a short sample.</b> Import <b>IT_Manager_Application_Details</b> (.xlsb or .xlsx) to load all your applications and their licensed users. It's saved on the server for everyone.</p>
           <button type="button" className="btn btn-primary" onClick={() => fileRef.current?.click()}><FileSpreadsheet size={15} /> Import workbook</button>
+          <button type="button" className="btn" onClick={() => logoRef.current?.click()}><ImageIcon size={15} /> Upload logos</button>
         </motion.div>
       ) : edit ? (
         <div className="flex flex-wrap items-center gap-2 rounded-[18px] border-[1.5px] border-dashed border-accent-400 bg-accent-soft/60 p-2.5">
           <span className="px-1.5 text-[12.5px] font-semibold text-accent-ink">Editing applications</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setAdding(true)}><Plus size={15} /> Add application</button>
           <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()}><FileSpreadsheet size={15} /> Import workbook</button>
+          <button type="button" className="btn btn-sm" onClick={() => logoRef.current?.click()}><ImageIcon size={15} /> Upload logos (.zip)</button>
+          <span className="text-[11.5px] text-muted">{logos.size ? `${rows.filter((a) => logos.has(a.name.toLowerCase().replace(/[^a-z0-9]/g, ""))).length} of ${rows.length} apps have a logo` : "No logos yet"}</span>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => exportXlsx("Applications", fields, col.rows)}><Download size={15} /> Export</button>
           <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => { col.reset(); users.reset(); }}><RotateCcw size={14} /> Reset to sample</button>
         </div>
@@ -264,7 +275,7 @@ export default function AppsView() {
                       <li key={a.id}>
                         <button type="button" onClick={() => setSel(a)} className="row-hover grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-2 py-2 text-left">
                           <span className="flex min-w-0 items-center gap-2">
-                            <span className="h-2 w-2 flex-none rounded-full" style={{ background: COLOR[a.status] }} />
+                            <AppLogo name={a.name} code={a.code} size={26} />
                             <b className="truncate text-[13.5px] font-semibold">{a.name}</b>
                             <span className="truncate text-[11.5px] text-faint">{[a.vendor, a.hosting].filter(Boolean).join(" · ")}</span>
                           </span>
@@ -274,7 +285,7 @@ export default function AppsView() {
                             {a.status !== "live" && <Pill tone={TONE[a.status]} className="px-2 py-0">{STATUS_LABEL[a.status]}</Pill>}
                           </span>
                           {a.seats > 0 && (
-                            <span className="col-span-2 flex items-center gap-2 pl-4 text-[11px] text-faint">
+                            <span className="col-span-2 flex items-center gap-2 pl-[34px] text-[11px] text-faint">
                               <Progress value={utilPct(a)} className="h-1 flex-1" tone={utilPct(a) < 50 ? "warn" : undefined} />
                               <span className="w-[92px] text-right">{num(a.activeUsers)} / {num(a.seats)} seats</span>
                             </span>
@@ -329,7 +340,7 @@ export default function AppsView() {
           const t = tk(sel), lu = licUsers(sel);
           return (
             <>
-              <div className="flex flex-wrap gap-2"><Pill tone={TONE[sel.status]} dot>{STATUS_LABEL[sel.status]}</Pill><Pill>{sel.priority} priority</Pill>{sel.hosting && <Pill>{sel.hosting}</Pill>}</div>
+              <div className="flex flex-wrap items-center gap-2"><AppLogo name={sel.name} code={sel.code} size={52} className="mr-1" /><Pill tone={TONE[sel.status]} dot>{STATUS_LABEL[sel.status]}</Pill><Pill>{sel.priority} priority</Pill>{sel.hosting && <Pill>{sel.hosting}</Pill>}</div>
               {(sel.tagline || sel.description) && <p className="whitespace-pre-line text-[13.5px] text-muted"><b className="text-fg">{sel.tagline}</b>{sel.tagline && sel.description ? "\n" : ""}{sel.description}</p>}
               <Facts items={[["Owner", sel.owner || "—"], ["Department", sel.department || "—"], ["Licensed seats", sel.seats ? num(sel.seats) : "—"], ["Active users", sel.activeUsers ? `${num(sel.activeUsers)} (${pct(utilPct(sel))})` : "—"],
                 ["Version", sel.version || "—"], ["Go-live", date(sel.goLiveDate)], ["Tech stack", sel.techStack || "—"], ["Open tickets", String(t.open.length)], ["Tickets, 30 days", String(t.last30.length)]]} />
@@ -369,7 +380,7 @@ export default function AppsView() {
             {!preview.apps.length && <p className="rounded-xl bg-warn-soft p-3 text-[13px] text-warn">No Applications sheet found. It needs a "Name" column and "Status" or "In-house / vendor".</p>}
             <p className="text-[12.5px] text-muted"><b>Replace all</b> makes the scorecard match this file exactly (recommended). <b>Add / update</b> keeps apps that aren't in the file.</p>
             <ul className="grid max-h-[340px] gap-1 overflow-y-auto text-[12.5px] scroll-thin">
-              {preview.apps.map((a) => <li key={a.id} className={cn("flex gap-2 rounded-lg px-2 py-1", a.source === "in-house" && "bg-accent-soft")}><b className="flex-1 truncate">{a.name}</b><span className="text-faint">{a.source} · {STATUS_LABEL[a.status]}</span></li>)}
+              {preview.apps.map((a) => <li key={a.id} className={cn("flex items-center gap-2 rounded-lg px-2 py-1", a.source === "in-house" && "bg-accent-soft")}><AppLogo name={a.name} code={a.code} size={22} /><b className="flex-1 truncate">{a.name}</b><span className="text-faint">{a.source} · {STATUS_LABEL[a.status]}</span></li>)}
             </ul>
           </>
         )}

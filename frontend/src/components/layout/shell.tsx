@@ -48,7 +48,7 @@ export function Shell() {
   const { edit, setEdit, theme, setTheme, toasts, online, health } = useApp();
   const [tab, setTab] = useState<TabId>(() => {
     const h = window.location.hash.slice(1) as TabId;
-    return TABS.some((t) => t.id === h) ? h : "sla";
+    return TABS.some((t) => t.id === h) ? h : "home";
   });
   const [drawer, setDrawer] = useState(false);
   const go = (t: TabId) => {
@@ -57,7 +57,7 @@ export function Shell() {
     window.scrollTo({ top: 0 });
   };
   useEffect(() => {
-    const onHash = () => { const h = window.location.hash.slice(1) as TabId; if (TABS.some((t) => t.id === h)) setTab(h); };
+    const onHash = () => { const h = window.location.hash.slice(1) as TabId; if (TABS.some((t) => t.id === h)) { setTab(h); window.scrollTo({ top: 0 }); } };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);

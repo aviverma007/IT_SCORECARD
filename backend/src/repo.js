@@ -5,7 +5,7 @@ import * as fileStore from "./repo-file.js";
 
 export const MODULES = new Set([
   "tickets", "projects", "compliance", "budget", "budget_txn", "renewals", "assets", "maintenance",
-  "risks", "apps", "applications", "app_users", "vendors", "vendor_pos", "meetings", "requirements",
+  "risks", "apps", "applications", "app_users", "vendors", "vendor_pos", "meetings", "requirements", "team",
 ]);
 export const storeKind = () => (sqlConfigured() ? "sql" : "file");
 const s = () => (sqlConfigured() ? sqlStore : fileStore);

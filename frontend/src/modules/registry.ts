@@ -1,10 +1,12 @@
 import { lazy } from "react";
-import { AppWindow, CalendarClock, FolderKanban, Gauge, Handshake, HardDrive, ShieldAlert, ShieldCheck, Truck, Wallet, type LucideIcon } from "@/lib/icons";
+import { AppWindow, House, UsersRound, CalendarClock, FolderKanban, Gauge, Handshake, HardDrive, ShieldAlert, ShieldCheck, Truck, Wallet, type LucideIcon } from "@/lib/icons";
 
-export type TabId = "sla" | "projects" | "compliance" | "budget" | "renewals" | "assets" | "risk" | "apps" | "vendors" | "stakeholders";
+export type TabId = "home" | "team" | "sla" | "projects" | "compliance" | "budget" | "renewals" | "assets" | "risk" | "apps" | "vendors" | "stakeholders";
 export interface Tab { id: TabId; label: string; icon: LucideIcon; group: string }
 
 export const TABS: Tab[] = [
+  { id: "home", label: "Home", icon: House, group: "Overview" },
+  { id: "team", label: "Team", icon: UsersRound, group: "Overview" },
   { id: "sla", label: "SLA %age", icon: Gauge, group: "Service" },
   { id: "projects", label: "Project status", icon: FolderKanban, group: "Service" },
   { id: "apps", label: "Application status", icon: AppWindow, group: "Service" },
@@ -18,6 +20,8 @@ export const TABS: Tab[] = [
 ];
 
 export const VIEWS: Record<TabId, React.LazyExoticComponent<() => React.JSX.Element>> = {
+  home: lazy(() => import("./home")),
+  team: lazy(() => import("./team")),
   sla: lazy(() => import("./sla")),
   projects: lazy(() => import("./projects")),
   compliance: lazy(() => import("./compliance")),

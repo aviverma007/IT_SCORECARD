@@ -9,6 +9,7 @@ import { ENV_FILE, ENV_FOUND, ENV_NOTE, missing } from "./env.js";
 import { dbOk, sqlConfigured } from "./db.js";
 import * as repo from "./repo.js";
 import { SYNCS } from "./sync.js";
+import { logos, uploadLogos } from "./logos.js";
 import { scheduleTickets, state as ticketFeed, syncMinutes, syncTickets, ticketsConfigured, ticketSource } from "./connectors/tickets.js";
 
 const app = express();
@@ -56,6 +57,9 @@ app.post("/api/data/:module/bulk", guard, mod, readOnly, wrap(async (req, res) =
   if (!Array.isArray(rows) || rows.some((r) => !r?.id)) return res.status(400).json({ error: "rows must be an array of objects with id" });
   res.json({ count: await repo.bulk(req.params.module, rows, { mode, source: "excel", user: user(req) }) });
 }));
+
+app.post("/api/logos", guard, uploadLogos);
+app.use("/api/logos", logos);
 
 app.post("/api/sync/:source", guard, wrap(async (req, res) => {
   const fn = SYNCS[req.params.source];
