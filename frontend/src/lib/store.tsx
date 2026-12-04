@@ -51,11 +51,13 @@ export function useCollection<T extends { id: string }>(key: string, seed: () =>
   const [rows, setRows] = useState<T[]>(() => local.get<T>(key) ?? seedRef.current());
   const [source, setSource] = useState<"sample" | "local" | "sql" | "live">(() => (local.get<T>(key) ? "local" : "sample"));
   const live = useRef(false);
+  /** true once the first load attempt (server or not) is finished. */
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      if (!(await apiHealth()).ok) return;
+      if (!(await apiHealth()).ok) { if (alive) setReady(true); return; }
       try {
         const r = await api.list<T>(key);
         if (!alive) return;
@@ -63,6 +65,7 @@ export function useCollection<T extends { id: string }>(key: string, seed: () =>
         if (r.length) { setRows(r); setSource("sql"); }
         else if (key === "tickets" && (await apiHealth()).tickets) { setRows(r); setSource("live"); }
       } catch { /* keep local */ }
+      if (alive) setReady(true);
     })();
     return () => { alive = false; };
   }, [key]);
@@ -108,7 +111,7 @@ export function useCollection<T extends { id: string }>(key: string, seed: () =>
     try { const r = await api.list<T>(key); setRows(r); return true; } catch { return false; }
   }, [key]);
 
-  return { rows, upsert, remove, importRows, reset, commit, source, refresh };
+  return { rows, upsert, remove, importRows, reset, commit, source, refresh, ready };
 }
 
 /** A single editable value (targets, notes) kept with the data. */

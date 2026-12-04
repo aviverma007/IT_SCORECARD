@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { DataTable } from "@/components/ui/data-table";
 import { EditDialog } from "@/components/ui/edit-dialog";
@@ -14,7 +14,7 @@ import type { Field } from "@/lib/fields";
 import { date, dateShort, num, pct, TODAY } from "@/lib/format";
 import { AppLogo } from "@/lib/logos";
 import { useApp, useCollection } from "@/lib/store";
-import { AppWindow, Camera, Download, IdCard, Mail, Pencil, Phone, Plus, RotateCcw, Ticket as TicketIcon, Users, UsersRound } from "@/lib/icons";
+import { AppWindow, Camera, Download, IdCard, Mail, Pencil, Phone, Plus, RotateCcw, Ticket as TicketIcon, Users } from "@/lib/icons";
 
 const fields: Field<TeamMember>[] = [
   { key: "name", label: "Name", required: true },
@@ -86,8 +86,8 @@ function Badge({ m, stats, onOpen }: { m: TeamMember; stats: { apps: AppRec[]; o
             <span className="h-11 w-full" style={{ background: `linear-gradient(160deg, ${m.strap || STRAPS[0]}, color-mix(in srgb, ${m.strap || STRAPS[0]} 70%, #fff))` }} />
             <span className="-mt-8 rounded-full bg-white p-[3px]"><Face m={m} size={58} /></span>
             <b className="mt-1.5 w-full truncate px-2 text-center text-[13px] font-semibold">{m.name || "New member"}</b>
-            <span className="w-full truncate px-2 text-center text-[10.5px] text-[#6b6b66]">{m.title || "—"}</span>
-            <span className="mt-0.5 text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#9b988f]">{m.department || "IT"} · {m.role}</span>
+            {m.title && <span className="w-full truncate px-2 text-center text-[10.5px] text-[#6b6b66]">{m.title}</span>}
+            <span className="mt-0.5 text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#9b988f]">{[m.department, m.role].filter(Boolean).join(" · ")}</span>
             <div className="mt-auto w-full px-3 pb-2.5">
               <Barcode seed={m.empId || m.id} />
               <span className="block text-center font-mono text-[7.5px] tracking-[0.2em] text-[#9b988f]">{m.empId || m.id.replace(/^TM_/, "")}</span>
@@ -140,11 +140,15 @@ export default function TeamView() {
     return [...n.entries()].filter(([name]) => !col.rows.some((m) => isMember(m, name))).sort((a, b) => b[1] - a[1]);
   }, [tickets.rows, col.rows]);
 
+  /* Everyone who appears as a technician in the helpdesk is on the team: added automatically, name only. */
+  const realTickets = tickets.source === "live" || tickets.source === "sql";
+  useEffect(() => {
+    if (!col.ready || !tickets.ready || !realTickets || !technicians.length) return;
+    const add = technicians.map(([name], i) => blankMember({ id: `TM_${name.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`, name, department: "", strap: STRAPS[(col.rows.length + i) % STRAPS.length] }));
+    col.importRows(col.source === "sample" ? [...col.rows, ...add] : add, "append"); // keep the sample member when saving for the first time
+  }, [col.ready, tickets.ready, realTickets, technicians.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const save = (m: TeamMember) => { col.upsert(m); setEditing(null); if (sel?.id === m.id) setSel(m); toast(`${m.name} saved`); };
-  const addTechs = () => {
-    technicians.forEach(([name], i) => col.upsert(blankMember({ id: `TM_${name.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`, name, sdpName: name, title: "IT Support", strap: STRAPS[(i + 1) % STRAPS.length] })));
-    toast(`Added ${technicians.length} technicians from ServiceDesk`);
-  };
 
   return (
     <>
@@ -157,7 +161,7 @@ export default function TeamView() {
         <div className="flex flex-wrap items-center gap-2 rounded-[18px] border-[1.5px] border-dashed border-accent-400 bg-accent-soft/60 p-2.5">
           <span className="px-1.5 text-[12.5px] font-semibold text-accent-ink">Editing team</span>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing(blankMember({ strap: STRAPS[col.rows.length % STRAPS.length] }))}><Plus size={15} /> Add member</button>
-          {technicians.length > 0 && <button type="button" className="btn btn-sm" onClick={addTechs}><UsersRound size={15} /> Add {technicians.length} technicians from ServiceDesk</button>}
+          <span className="text-[11.5px] text-muted">Everyone who handles tickets in ServiceDesk is added automatically.</span>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => exportXlsx("Team", fields, col.rows)}><Download size={15} /> Export</button>
           <button type="button" className="btn btn-sm btn-ghost ml-auto" onClick={() => col.reset()}><RotateCcw size={14} /> Reset to sample</button>
         </div>
@@ -193,7 +197,7 @@ export default function TeamView() {
                 <Face m={m} size={50} />
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate text-[15.5px] font-semibold">{m.name}</h3>
-                  <p className="truncate text-[12.5px] text-muted">{m.title || "—"}</p>
+                  {m.title && <p className="truncate text-[12.5px] text-muted">{m.title}</p>}
                 </div>
                 {edit && <button type="button" aria-label={`Edit ${m.name}`} className="btn btn-ghost h-8 w-8 p-0" onClick={(e) => { e.stopPropagation(); setEditing(m); }}><Pencil size={14} /></button>}
               </div>
@@ -271,7 +275,12 @@ export default function TeamView() {
       </Sheet>
 
       <EditDialog open={!!editing} title={editing && col.rows.some((m) => m.id === editing.id) ? `Edit ${editing.name}` : "Add team member"} fields={fields} row={editing}
-        onClose={() => setEditing(null)} onSave={(m) => save({ ...editing!, ...m })} onDelete={(id) => { col.remove(id); setEditing(null); toast("Removed from team"); }} />
+        onClose={() => setEditing(null)} onSave={(m) => save({ ...editing!, ...m })} onDelete={(id) => {
+          const m = col.rows.find((x) => x.id === id);
+          if (m && tickets.rows.some((t) => isMember(m, t.technician))) { col.upsert({ ...m, status: "left" }); toast(`${m.name} handles tickets, so they're marked as left (see "Include former")`); }
+          else { col.remove(id); toast("Removed from team"); }
+          setEditing(null);
+        }} />
     </>
   );
 }
