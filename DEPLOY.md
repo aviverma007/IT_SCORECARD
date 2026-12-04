@@ -1,6 +1,6 @@
 # Hosting the IT Scorecard on a company server
 
-The app is one Node process: it serves the screens **and** the API on one port (default 4000).
+The app is one Node process: it serves the screens **and** the API on one port (default 4100).
 
 ## 1. On the server (Windows Server or Linux)
 
@@ -38,10 +38,10 @@ npm i -g pm2-windows-startup && pm2-startup install
 Windows (run PowerShell as admin):
 
 ```powershell
-New-NetFirewallRule -DisplayName "IT Scorecard" -Direction Inbound -Protocol TCP -LocalPort 4000 -Action Allow
+New-NetFirewallRule -DisplayName "IT Scorecard" -Direction Inbound -Protocol TCP -LocalPort 4100 -Action Allow
 ```
 
-Users then open `http://SERVER-IP:4000`.
+Users then open `http://SERVER-IP:4100`.
 
 ## 4. (Optional) Nice URL with IIS
 
@@ -56,7 +56,7 @@ To serve it as `http://itscorecard` / `https://itscorecard.<company domain>` on 
       <rules>
         <rule name="scorecard" stopProcessing="true">
           <match url="(.*)" />
-          <action type="Rewrite" url="http://localhost:4000/{R:1}" />
+          <action type="Rewrite" url="http://localhost:4100/{R:1}" />
         </rule>
       </rules>
     </rewrite>
@@ -81,6 +81,6 @@ pm2 restart it-scorecard
 |---|---|
 | `Node … is too old` | Install Node 22 LTS, reopen the terminal |
 | `Cannot find module @rollup/...win32` or `@tailwindcss/oxide-win32...` | Delete `frontend\node_modules` and `frontend\package-lock.json`, run `npm run setup` again |
-| Sidebar says "Preview: sample data" | API can't reach SQL Server: check `http://SERVER-IP:4000/api/health` and `backend\.env` |
+| Sidebar says "Preview: sample data" | API can't reach SQL Server: check `http://SERVER-IP:4100/api/health` and `backend\.env` |
 | `ELOGIN` / `ESOCKET` in logs | Wrong SQL login, or SQL Server not listening on TCP 1433 (SQL Server Configuration Manager → TCP/IP → Enabled) |
-| Page blank on another PC | Use `http://SERVER-IP:4000`, not `localhost`; check the firewall rule |
+| Page blank on another PC | Use `http://SERVER-IP:4100`, not `localhost`; check the firewall rule |

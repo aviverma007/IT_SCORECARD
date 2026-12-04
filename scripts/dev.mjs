@@ -1,4 +1,4 @@
-/* Starts the API (:4000) and the Vite dev server (:5173) together. Works on Windows, macOS and Linux. */
+/* Starts the API (:4100) and the Vite dev server (:5180) together. Works on Windows, macOS and Linux. */
 import { spawn } from "node:child_process";
 const run = (name, dir, color) => {
   const p = spawn("npm", ["run", "dev"], { cwd: dir, shell: true, env: process.env });
@@ -12,5 +12,5 @@ const procs = [run("api", "backend", 36), run("web", "frontend", 32)];
 const stop = () => { for (const p of procs) p.kill(); process.exit(0); };
 process.on("SIGINT", stop); process.on("SIGTERM", stop);
 import os from "node:os";
-const lan = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === "IPv4" && !n.internal).map((n) => `http://${n.address}:5173`);
-console.log(`\nOpen http://localhost:5173${lan.length ? `   ·   other devices: ${lan.join("  ")}` : ""}\n`);
+const lan = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === "IPv4" && !n.internal).map((n) => `http://${n.address}:5180`);
+console.log(`\nOpen http://localhost:5180${lan.length ? `   ·   other devices: ${lan.join("  ")}` : ""}\n`);

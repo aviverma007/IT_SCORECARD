@@ -57,12 +57,20 @@ schedule(process.env.ZALR_CRON, "zalr-budget", !!process.env.ZALR_BASE_URL);
 schedule(process.env.ZALR_CRON, "zalr-vendors", !!process.env.ZALR_BASE_URL);
 schedule(process.env.ASSETS_CRON, "assets", !!process.env.SNIPEIT_TOKEN);
 
-const port = Number(process.env.PORT ?? 4000);
-app.listen(port, "0.0.0.0", () => {
+const port = Number(process.env.PORT ?? 4100);
+const server = app.listen(port, "0.0.0.0", () => {
   const lan = Object.values(os.networkInterfaces()).flat()
     .filter((n) => n && n.family === "IPv4" && !n.internal).map((n) => `http://${n.address}:${port}`);
   console.log(`\nIT Scorecard is running`);
   console.log(`  This computer:   http://localhost:${port}`);
   for (const u of lan) console.log(`  Other devices:   ${u}   (same Wi-Fi / network)`);
   console.log("");
+});
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE") {
+    console.error(`\n✖ Port ${port} is already used by another app.`);
+    console.error(`  Set a free port in backend/.env, e.g.  PORT=${port + 1}   then run npm start again.\n`);
+    process.exit(1);
+  }
+  throw e;
 });
