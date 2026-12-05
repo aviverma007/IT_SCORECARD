@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { TABS, VIEWS, type TabId } from "@/modules/registry";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Check, Menu, Moon, Pencil, Sun, X } from "@/lib/icons";
+import { Check, Menu, Moon, Pencil, Sun, X, PanelLeftOpen, PanelLeftClose } from "@/lib/icons";
 import { Avatar, pageV } from "@/components/ui/primitives";
 import { date, iso, TODAY } from "@/lib/format";
 import { ItLogoTile } from "@/components/brand/it-logo";
@@ -41,9 +41,16 @@ function Nav({ tab, go }: { tab: TabId; go: (t: TabId) => void }) {
 export function Shell() {
   const { edit, setEdit, theme, setTheme, toasts, online, health } = useApp();
   const [tab, setTab] = useState<TabId>(() => {
-    const h = window.location.hash.slice(1).split("/")[0] as TabId;
+    const parts = window.location.hash.slice(1).split("/");
+    const h = parts[0] as TabId;
+    // a fresh open (new tab / new visit) always starts on Home; a refresh keeps the page you were on; deep links (#apps/SAP) still work
+    let first = false;
+    try { first = !sessionStorage.getItem("itsc:opened"); sessionStorage.setItem("itsc:opened", "1"); } catch { /* storage blocked */ }
+    if (first && !parts[1]) { try { history.replaceState(null, "", "#home"); } catch { /* sandboxed */ } return "home"; }
     return TABS.some((t) => t.id === h) ? h : "home";
   });
+  /* desktop sidebar: closed on every open (just the logo and the open button); the button slides the full menu in and out */
+  const [navOpen, setNavOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const go = (t: TabId) => {
     setTab(t); setDrawer(false);
@@ -58,14 +65,15 @@ export function Shell() {
   useEffect(() => { document.title = `${TABS.find((t) => t.id === tab)?.label} · IT Scorecard`; }, [tab]);
   const View = VIEWS[tab];
 
-  const side = (
+  const sideFor = (closable: boolean) => (
     <div className="flex h-full flex-col gap-6 p-4">
       <div className="flex items-center gap-2.5 px-2">
         <Logo />
-        <div className="leading-tight">
+        <div className="min-w-0 flex-1 leading-tight">
           <b className="block text-[15px] font-semibold tracking-[-0.02em]">IT Scorecard</b>
           <small className="text-[11.5px] text-faint">Smart World Developers</small>
         </div>
+        {closable && <button type="button" className="btn btn-ghost h-8 w-8 flex-none p-0" aria-label="Close menu" title="Close menu" onClick={() => setNavOpen(false)}><PanelLeftClose size={17} /></button>}
       </div>
       <Nav tab={tab} go={go} />
       <div className="mt-auto rounded-2xl bg-surface p-3 text-[12px] text-muted">
@@ -82,10 +90,25 @@ export function Shell() {
       </div>
     </div>
   );
+  const side = sideFor(false);
 
   return (
-    <div className="min-h-full lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen overflow-y-auto border-r border-line bg-card lg:block scroll-thin">{side}</aside>
+    <div className="min-h-full lg:flex">
+      <aside className={cn("sticky top-0 hidden h-screen flex-none overflow-hidden border-r border-line bg-card transition-[width] duration-300 ease-[cubic-bezier(.65,0,.35,1)] lg:block", navOpen ? "w-[260px]" : "w-[68px]")}>
+        <AnimatePresence initial={false} mode="popLayout">
+          {navOpen ? (
+            <motion.div key="full" className="scroll-thin h-full w-[260px] overflow-y-auto" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.22, delay: 0.05 }}>
+              {sideFor(true)}
+            </motion.div>
+          ) : (
+            <motion.div key="rail" className="flex h-full w-[68px] flex-col items-center gap-3 py-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+              <button type="button" onClick={() => go("home")} aria-label="Home" title="Home" className="rounded-[12px] transition-transform hover:scale-105"><Logo /></button>
+              <button type="button" onClick={() => setNavOpen(true)} aria-label="Open menu" title="Open menu"
+                className="btn btn-ghost h-9 w-9 p-0 text-muted hover:text-fg"><PanelLeftOpen size={18} /></button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </aside>
       <AnimatePresence>
         {drawer && (
           <div className="fixed inset-0 z-[60] lg:hidden">
@@ -98,7 +121,7 @@ export function Shell() {
         )}
       </AnimatePresence>
 
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-40 flex items-center gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur-md sm:px-6">
           <button type="button" className="btn btn-ghost h-9 w-9 p-0 lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu size={19} /></button>
           <p className="hidden text-[12.5px] text-faint sm:block"><time dateTime={iso(TODAY)}>{date(iso(TODAY))}</time></p>
