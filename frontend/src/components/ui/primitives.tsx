@@ -50,8 +50,8 @@ export function Progress({ value, tone, className }: { value: number; tone?: Ton
   const v = Math.max(0, Math.min(100, value));
   const bar = tone === "bad" ? "bg-bad" : tone === "warn" ? "bg-warn" : tone === "info" ? "bg-info" : "bg-accent";
   return (
-    <div className={cn("h-1.5 overflow-hidden rounded-full bg-surface", className)} aria-hidden="true">
-      <motion.div className={cn("h-full origin-left rounded-full", bar)} initial={{ scaleX: 0 }} animate={{ scaleX: v / 100 }} transition={{ duration: 0.9, ease: EXPO }} />
+    <div className={cn("sk-track h-1.5 overflow-hidden rounded-full bg-surface", className)} aria-hidden="true">
+      <motion.div className={cn("sk-fill h-full origin-left rounded-full", bar)} initial={{ scaleX: 0 }} animate={{ scaleX: v / 100 }} transition={{ duration: 0.9, ease: EXPO }} />
     </div>
   );
 }
@@ -77,9 +77,9 @@ export function Segmented<T extends string>({ items, value, onChange, label, cou
 }) {
   const i = Math.max(0, items.findIndex((x) => x.id === value));
   return (
-    <div role="tablist" aria-label={label} className="relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-card p-1 shadow-card">
+    <div role="tablist" aria-label={label} className="sk-groove relative inline-grid auto-cols-fr grid-flow-col rounded-full bg-card p-1 shadow-card">
       <span className="pointer-events-none absolute inset-y-1 left-1" style={{ width: `calc((100% - 8px) / ${items.length})` }} aria-hidden="true">
-        <motion.span className="btn-primary block h-full rounded-full" initial={false} animate={{ x: `${i * 100}%` }} transition={{ duration: 0.5, ease: EXPO }} />
+        <motion.span className="btn-primary sk-thumb block h-full rounded-full" initial={false} animate={{ x: `${i * 100}%` }} transition={{ duration: 0.5, ease: EXPO }} />
       </span>
       {items.map((it) => {
         const on = it.id === value;

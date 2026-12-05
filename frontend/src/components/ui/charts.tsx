@@ -145,12 +145,12 @@ export function HBars({ data, format = (n) => Math.round(n).toLocaleString("en-I
               {d.badge && <span className="rounded-full bg-accent-soft px-1.5 text-[10.5px] font-bold text-accent-ink">{d.badge}</span>}
               <span className="ml-auto whitespace-nowrap font-semibold">{format(d.value)}</span>
             </span>
-            <span className="relative ml-7 h-2 overflow-hidden rounded-full bg-surface">
-              <motion.span className="absolute inset-y-0 left-0 rounded-full"
+            <span className="sk-track relative ml-7 h-2 overflow-hidden rounded-full bg-surface">
+              <motion.span className="sk-fill absolute inset-y-0 left-0 rounded-full"
                 style={{ background: d.secondary !== undefined ? "color-mix(in srgb, var(--accent-700) 28%, transparent)" : tone ? tone(d.value) : "var(--accent-700)" }}
                 initial={{ width: 0 }} animate={{ width: `${(d.value / max) * 100}%` }} transition={{ duration: 1, ease: EXPO, delay: 0.1 + i * 0.04 }} />
               {d.secondary !== undefined && (
-                <motion.span className="absolute inset-y-0 left-0 rounded-full bg-accent" initial={{ width: 0 }} animate={{ width: `${(d.secondary / max) * 100}%` }} transition={{ duration: 1, ease: EXPO, delay: 0.2 + i * 0.04 }} />
+                <motion.span className="sk-fill absolute inset-y-0 left-0 rounded-full bg-accent" initial={{ width: 0 }} animate={{ width: `${(d.secondary / max) * 100}%` }} transition={{ duration: 1, ease: EXPO, delay: 0.2 + i * 0.04 }} />
               )}
             </span>
             {d.sub && <span className="ml-7 text-[11.5px] text-faint">{d.sub}</span>}

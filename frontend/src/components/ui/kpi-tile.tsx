@@ -20,7 +20,7 @@ export function KpiTile({ label, value, format, sub, delta, deltaGoodWhenUp = tr
     <motion.article variants={itemV} whileHover={onClick ? { y: -3, transition: { duration: 0.4, ease: CALM } } : undefined}
       role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-label={onClick ? `${label}: open details` : undefined}
       onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } }}
-      className={cn("card group relative flex min-h-[150px] min-w-0 flex-col p-4 sm:p-[18px]", BG[tone], tone !== "plain" && "shadow-none", tone === "alert" && "text-bad",
+      className={cn("card sk-tile group relative flex min-h-[150px] min-w-0 flex-col p-4 sm:p-[18px]", BG[tone], tone !== "plain" && "shadow-none", tone === "alert" && "text-bad",
         onClick && "cursor-pointer transition-shadow hover:shadow-[0_0_0_2px_var(--accent-600)]")}>
       <div className="relative z-[1] flex items-start justify-between gap-2">
         <h3 className={cn("flex items-center gap-1.5 text-[13px] font-semibold", hero ? "text-[#d9efe1]" : "text-fg/75")}>

@@ -1,0 +1,175 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Skeuomorphic skin: physical, tactile surfaces on top of the base theme.
+   · the page is fine linen paper; panels are raised plates with a lit top edge and a soft cast shadow
+   · buttons are moulded keys that press in; toggles and fields are recessed grooves; the active thumb is green gel
+   · KPI tiles are glossy enamel plates; bars are glass tubes in a groove; text is letterpressed
+   Unlayered rules: they win over Tailwind utilities without !important.
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  --sk-paper: #e6e4dd;
+  --sk-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --sk-plate: linear-gradient(180deg, rgba(255,255,255,.75) 0%, rgba(255,255,255,.15) 40%, rgba(120,110,80,.03) 100%);
+  --sk-edge: rgba(70, 64, 48, .16);
+  --sk-hi: rgba(255, 255, 255, .95);
+  --sk-cast: 0 1px 1px rgba(40, 36, 26, .10), 0 2px 3px rgba(40, 36, 26, .06), 0 10px 24px -10px rgba(40, 36, 26, .28);
+  --sk-cast-up: 0 1px 1px rgba(40, 36, 26, .10), 0 4px 8px rgba(40, 36, 26, .08), 0 22px 40px -14px rgba(40, 36, 26, .38);
+  --sk-key: linear-gradient(180deg, rgba(255,255,255,.85) 0%, rgba(255,255,255,.2) 55%, rgba(60,50,30,.07) 100%);
+  --sk-key-press: linear-gradient(180deg, rgba(60,50,30,.12) 0%, rgba(60,50,30,.04) 100%);
+  --sk-groove: linear-gradient(180deg, rgba(60,50,30,.1) 0%, rgba(60,50,30,.03) 100%);
+  --sk-groove-sh: inset 0 2px 3px rgba(40, 36, 26, .22), inset 0 1px 1px rgba(40, 36, 26, .18), 0 1px 0 rgba(255, 255, 255, .9);
+  --sk-gel: linear-gradient(180deg, #3e9a68 0%, #237a4c 48%, #17643d 52%, #1d7448 100%);
+  --sk-gel-sh: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -2px 3px rgba(0, 0, 0, .22), 0 1px 2px rgba(12, 50, 30, .45), 0 4px 10px -3px rgba(12, 60, 32, .5);
+  --sk-press-ease: cubic-bezier(.3, .7, .4, 1);
+}
+.dark {
+  --sk-paper: #121613;
+  --sk-plate: linear-gradient(180deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.01) 40%, rgba(0,0,0,.15) 100%);
+  --sk-edge: rgba(0, 0, 0, .55);
+  --sk-hi: rgba(255, 255, 255, .07);
+  --sk-cast: 0 1px 1px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .35), 0 14px 30px -12px rgba(0, 0, 0, .8);
+  --sk-cast-up: 0 1px 1px rgba(0, 0, 0, .5), 0 6px 12px rgba(0, 0, 0, .4), 0 26px 44px -14px rgba(0, 0, 0, .9);
+  --sk-key: linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,.02) 55%, rgba(0,0,0,.2) 100%);
+  --sk-key-press: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,.15) 100%);
+  --sk-groove: linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,.2) 100%);
+  --sk-groove-sh: inset 0 2px 4px rgba(0, 0, 0, .7), inset 0 1px 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .05);
+}
+
+/* ── paper ─────────────────────────────────────────────────────────────────── */
+body {
+  background-color: var(--sk-paper);
+  background-image: var(--sk-noise), radial-gradient(1200px 700px at 20% -10%, rgba(255, 255, 255, .55), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, .012) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .012) 0 1px, transparent 1px 3px);
+  background-attachment: fixed;
+}
+.dark body { background-image: var(--sk-noise), radial-gradient(1200px 700px at 20% -10%, rgba(124, 194, 66, .06), transparent 60%); }
+
+/* letterpress */
+h1, h2, h3 { text-shadow: 0 1px 0 rgba(255, 255, 255, .85); }
+.dark h1, .dark h2, .dark h3 { text-shadow: 0 -1px 0 rgba(0, 0, 0, .7); }
+
+/* ── raised plates ─────────────────────────────────────────────────────────── */
+.card {
+  background-image: var(--sk-noise), var(--sk-plate);
+  box-shadow: inset 0 1px 0 var(--sk-hi), inset 0 0 0 1px var(--sk-edge), var(--sk-cast);
+  transition: box-shadow .35s var(--sk-press-ease), transform .35s var(--sk-press-ease);
+}
+.card::before {   /* a hair of light along the top edge */
+  content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; border-radius: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .95), transparent);
+}
+.dark .card::before { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .12), transparent); }
+button.card:hover, a.card:hover, article.card[role="button"]:hover { box-shadow: inset 0 1px 0 var(--sk-hi), inset 0 0 0 1px var(--sk-edge), var(--sk-cast-up); }
+
+/* ── moulded keys ──────────────────────────────────────────────────────────── */
+.btn {
+  background-image: var(--sk-key);
+  box-shadow: inset 0 1px 0 var(--sk-hi), inset 0 0 0 1px var(--sk-edge), 0 1px 1px rgba(40, 36, 26, .14), 0 2px 4px -1px rgba(40, 36, 26, .16);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .8);
+  transition: transform .12s var(--sk-press-ease), box-shadow .12s var(--sk-press-ease), background .2s;
+}
+.dark .btn { text-shadow: 0 -1px 0 rgba(0, 0, 0, .6); }
+.btn:hover { background-image: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.35) 55%, rgba(60,50,30,.05)); }
+.dark .btn:hover { background-image: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.04) 55%, rgba(0,0,0,.15)); }
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+  background-image: var(--sk-key-press);
+  box-shadow: inset 0 2px 4px rgba(40, 36, 26, .22), inset 0 0 0 1px var(--sk-edge), 0 0 0 rgba(0, 0, 0, 0);
+}
+.btn-ghost { background-image: none; box-shadow: none; text-shadow: none; }
+.btn-ghost:hover { background-image: var(--sk-groove); box-shadow: var(--sk-groove-sh); }
+.btn-primary, .btn.btn-primary {
+  background-image: var(--sk-gel); color: #f4fbf6;
+  box-shadow: var(--sk-gel-sh); text-shadow: 0 -1px 0 rgba(0, 0, 0, .35);
+}
+.btn-primary:hover, .btn.btn-primary:hover { background-image: linear-gradient(180deg, #4aa874 0%, #2a8655 48%, #1c6e43 52%, #237d4f 100%); }
+.btn-primary:active:not(:disabled) { background-image: linear-gradient(180deg, #17643d, #1f7448); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .5); }
+
+/* ── grooves, fields and the gel thumb ────────────────────────────────────── */
+.sk-groove, .sk-field, .input {
+  background-image: var(--sk-groove);
+  box-shadow: var(--sk-groove-sh);
+  border-color: transparent;
+}
+.sk-groove { padding: 4px; }
+.sk-field { transition: box-shadow .2s; }
+.sk-field:focus-visible, .input:focus { box-shadow: var(--sk-groove-sh), 0 0 0 3px color-mix(in srgb, var(--accent-600) 30%, transparent); }
+.sk-thumb { background-image: var(--sk-gel); box-shadow: var(--sk-gel-sh); }
+.sk-thumb::after {   /* glassy highlight on the gel */
+  content: ""; position: absolute; left: 10%; right: 10%; top: 2px; height: 42%; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .45), rgba(255, 255, 255, 0));
+}
+.sk-thumb { position: relative; }
+.sk-groove [role="tab"][aria-selected="true"] { text-shadow: 0 -1px 0 rgba(0, 0, 0, .35); }
+.sk-groove [role="tab"]:not([aria-selected="true"]) { text-shadow: 0 1px 0 rgba(255, 255, 255, .7); }
+.dark .sk-groove [role="tab"]:not([aria-selected="true"]) { text-shadow: none; }
+
+/* ── glass tubes in grooves (progress, bar lists) ─────────────────────────── */
+.sk-track { background-image: var(--sk-groove); box-shadow: inset 0 1px 2px rgba(40, 36, 26, .3), 0 1px 0 rgba(255, 255, 255, .8); }
+.dark .sk-track { box-shadow: inset 0 1px 2px rgba(0, 0, 0, .7); }
+.sk-fill { background-image: linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .12) 45%, rgba(0, 0, 0, .08) 55%, rgba(0, 0, 0, .14) 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 1px rgba(0, 0, 0, .12); }
+
+/* ── enamel KPI plates ─────────────────────────────────────────────────────── */
+.sk-tile {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 -2px 4px rgba(0, 0, 0, .08), inset 0 0 0 1px rgba(0, 0, 0, .1), var(--sk-cast);
+  background-image: var(--sk-noise), linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .12) 48%, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, .05) 100%);
+  overflow: hidden;
+}
+.sk-tile::before { display: none; }
+.sk-tile::after {   /* a sweep of light crosses the plate on hover */
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 40%; pointer-events: none; border-radius: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent); transform: skewX(-20deg); opacity: 0;
+}
+.sk-tile:hover::after { animation: sk-sweep .9s var(--sk-press-ease); }
+.sk-tile:active { transform: translateY(1px) scale(.995); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.sk-tile.hero { background-image: var(--sk-noise), linear-gradient(180deg, rgba(255, 255, 255, .18) 0%, rgba(255, 255, 255, .04) 48%, rgba(0, 0, 0, .1) 52%, rgba(0, 0, 0, .2) 100%), linear-gradient(135deg, var(--accent-800), var(--accent-950));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -2px 6px rgba(0, 0, 0, .3), 0 0 0 1px rgba(0, 0, 0, .25), var(--sk-cast); }
+.sk-tile.hero h3, .sk-tile.hero p { text-shadow: 0 -1px 0 rgba(0, 0, 0, .4); }
+.sk-tile h3, .sk-tile p { text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+.dark .sk-tile { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 -2px 4px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(0, 0, 0, .4), var(--sk-cast); }
+.dark .sk-tile h3, .dark .sk-tile p { text-shadow: none; }
+@keyframes sk-sweep { from { left: -60%; opacity: 0; } 20% { opacity: 1; } to { left: 130%; opacity: 0; } }
+
+/* ── pills: little embossed badges ─────────────────────────────────────────── */
+.rounded-full.px-2\.5.text-\[11\.5px\] { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 0 0 1px rgba(0, 0, 0, .07); }
+
+/* ── sidebar: brushed aluminium with a stitched seam ───────────────────────── */
+.sk-side {
+  background-color: #eceae4;
+  background-image: var(--sk-noise), repeating-linear-gradient(90deg, rgba(255, 255, 255, .25) 0 1px, rgba(0, 0, 0, .015) 1px 2px), linear-gradient(180deg, #f3f2ee, #e3e1da);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .8), 1px 0 0 rgba(40, 36, 26, .12), 6px 0 18px -10px rgba(40, 36, 26, .35);
+  border-right: 0;
+}
+.sk-side::after { content: ""; position: absolute; top: 10px; bottom: 10px; right: 5px; border-right: 1.5px dashed rgba(70, 64, 48, .18); pointer-events: none; }
+.dark .sk-side { background-color: #161b17; background-image: var(--sk-noise), repeating-linear-gradient(90deg, rgba(255, 255, 255, .015) 0 1px, rgba(0, 0, 0, .06) 1px 2px), linear-gradient(180deg, #1c231e, #121713);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .04), 1px 0 0 rgba(0, 0, 0, .6), 6px 0 18px -10px rgba(0, 0, 0, .8); }
+.dark .sk-side::after { border-color: rgba(255, 255, 255, .06); }
+.sk-nav { text-shadow: 0 1px 0 rgba(255, 255, 255, .7); transition: transform .12s var(--sk-press-ease), color .2s; }
+.sk-nav:active { transform: translateY(1px); }
+.sk-nav:hover:not([aria-current="page"]) { background-image: var(--sk-groove); box-shadow: var(--sk-groove-sh); }
+.dark .sk-nav { text-shadow: none; }
+.sk-nav .btn-primary::after { content: ""; position: absolute; left: 8%; right: 8%; top: 2px; height: 40%; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, .35), rgba(255, 255, 255, 0)); }
+
+/* ── top toolbar: frosted glass with a bevel ───────────────────────────────── */
+.sk-toolbar {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(240, 238, 232, .72));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 1px 0 rgba(40, 36, 26, .1), 0 6px 14px -10px rgba(40, 36, 26, .3);
+  border-bottom-color: transparent;
+}
+.dark .sk-toolbar { background-image: linear-gradient(180deg, rgba(30, 38, 32, .85), rgba(20, 26, 22, .8)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 1px 0 rgba(0, 0, 0, .6); }
+
+/* ── filter bar: a recessed tray the controls sit in ───────────────────────── */
+.sk-bar { background-image: var(--sk-noise), linear-gradient(180deg, rgba(60,50,30,.05), rgba(60,50,30,0)); box-shadow: inset 0 2px 4px rgba(40, 36, 26, .12), inset 0 0 0 1px var(--sk-edge), 0 1px 0 rgba(255, 255, 255, .9); }
+.sk-bar::before { display: none; }
+.dark .sk-bar { background-image: var(--sk-noise), linear-gradient(180deg, #141a16, #1a201c); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(0, 0, 0, .5); }
+.sk-bar .sk-field { background-image: var(--sk-key); box-shadow: inset 0 1px 0 var(--sk-hi), inset 0 0 0 1px var(--sk-edge), 0 1px 2px rgba(40, 36, 26, .15); }
+.sk-bar .sk-field:active { background-image: var(--sk-key-press); box-shadow: inset 0 2px 4px rgba(40, 36, 26, .2); }
+
+/* ── table headers: a metal rail ───────────────────────────────────────────── */
+.sk-thead th { background-image: linear-gradient(180deg, #f6f5f1, #e7e5de); text-shadow: 0 1px 0 rgba(255, 255, 255, .9); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(40, 36, 26, .12); }
+.dark .sk-thead th { background-image: linear-gradient(180deg, #212923, #19201b); text-shadow: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), inset 0 -1px 0 rgba(0, 0, 0, .5); }
+
+/* ── the sidebar logo tile: a glossy enamel badge ──────────────────────────── */
+[data-brand-logo] { background-image: linear-gradient(180deg, #2a312c 0%, #0f1411 50%, #070a08 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 1px 1px rgba(0, 0, 0, .3), 0 4px 10px -3px rgba(0, 0, 0, .5); }
+
+@media (prefers-reduced-motion: reduce) { .sk-tile:hover::after { animation: none; } }

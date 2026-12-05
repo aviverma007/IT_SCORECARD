@@ -52,7 +52,7 @@ export function DataTable<T extends { id: string }>({ fields, rows, onRow, onEdi
       )}
       <div className="scroll-thin overflow-x-auto rounded-2xl shadow-[inset_0_0_0_1px_var(--line)]">
         <table className="w-full border-collapse text-[13px]">
-          <thead>
+          <thead className="sk-thead">
             <tr className="bg-surface text-left text-[11.5px] text-muted">
               {cols.map((f) => (
                 <th key={f.key} scope="col" className={cn("whitespace-nowrap border-b border-line px-3 py-2.5 font-semibold first:pl-4", f.align === "right" || f.type === "money" || f.type === "number" || f.type === "percent" ? "text-right" : "")}>

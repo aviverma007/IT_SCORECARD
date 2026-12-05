@@ -6,7 +6,7 @@ import { itemV, Select } from "./primitives";
 
 export function FilterBar({ children, onClear, active }: { children: ReactNode; onClear?: () => void; active?: number }) {
   return (
-    <motion.div variants={itemV} className="card flex flex-wrap items-center gap-2 p-2.5 sm:p-3">
+    <motion.div variants={itemV} className="card sk-bar flex flex-wrap items-center gap-2 p-2.5 sm:p-3">
       <span className="inline-flex items-center gap-1.5 px-1.5 text-[12.5px] font-semibold text-muted"><Filter size={15} /> Filters</span>
       {children}
       {onClear && !!active && (

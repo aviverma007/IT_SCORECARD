@@ -23,7 +23,7 @@ function Nav({ tab, go }: { tab: TabId; go: (t: TabId) => void }) {
               return (
                 <li key={t.id}>
                   <button type="button" onClick={() => go(t.id)} aria-current={on ? "page" : undefined}
-                    className={cn("relative flex h-10 w-full items-center gap-3 rounded-full px-3 text-left text-[13.5px] font-medium transition-colors", on ? "text-[#f2f8f4]" : "text-muted hover:bg-surface hover:text-fg")}>
+                    className={cn("sk-nav relative flex h-10 w-full items-center gap-3 rounded-full px-3 text-left text-[13.5px] font-medium transition-colors", on ? "text-[#f2f8f4]" : "text-muted hover:bg-surface hover:text-fg")}>
                     {on && <motion.span layoutId="nav-pill" className="btn-primary absolute inset-0 rounded-full" transition={{ type: "spring", bounce: 0, duration: 0.45 }} />}
                     <t.icon size={18} strokeWidth={1.9} className="relative flex-none" />
                     <span className="relative truncate">{t.label}</span>
@@ -94,7 +94,7 @@ export function Shell() {
 
   return (
     <div className="min-h-full lg:flex">
-      <aside className={cn("sticky top-0 hidden h-screen flex-none overflow-hidden border-r border-line bg-card transition-[width] duration-300 ease-[cubic-bezier(.65,0,.35,1)] lg:block", navOpen ? "w-[260px]" : "w-[68px]")}>
+      <aside className={cn("sk-side sticky top-0 hidden h-screen flex-none overflow-hidden border-r border-line bg-card transition-[width] duration-300 ease-[cubic-bezier(.65,0,.35,1)] lg:block", navOpen ? "w-[260px]" : "w-[68px]")}>
         <AnimatePresence initial={false} mode="popLayout">
           {navOpen ? (
             <motion.div key="full" className="scroll-thin h-full w-[260px] overflow-y-auto" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.22, delay: 0.05 }}>
@@ -122,7 +122,7 @@ export function Shell() {
       </AnimatePresence>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-40 flex items-center gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur-md sm:px-6">
+        <header className="sk-toolbar sticky top-0 z-40 flex items-center gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur-md sm:px-6">
           <button type="button" className="btn btn-ghost h-9 w-9 p-0 lg:hidden" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu size={19} /></button>
           <p className="hidden text-[12.5px] text-faint sm:block"><time dateTime={iso(TODAY)}>{date(iso(TODAY))}</time></p>
           <div className="ml-auto flex items-center gap-2">

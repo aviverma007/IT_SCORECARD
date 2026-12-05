@@ -52,7 +52,7 @@ export function Select({ label, value, onChange, options, className }: {
     <div ref={wrap} className={cn("relative inline-flex min-w-0", className)} data-select={label}>
       <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${current?.label ?? ""}`}
         onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}
-        className={cn("flex h-9 w-full min-w-[150px] max-w-[280px] items-center gap-2 rounded-full bg-card pl-3.5 pr-3 text-left text-[13px] font-semibold text-fg outline-none transition-shadow",
+        className={cn("sk-field flex h-9 w-full min-w-[150px] max-w-[280px] items-center gap-2 rounded-full bg-card pl-3.5 pr-3 text-left text-[13px] font-semibold text-fg outline-none transition-shadow",
           active ? "shadow-[inset_0_0_0_2px_var(--accent-600)]" : "shadow-[inset_0_0_0_1.5px_var(--line-2)]", "focus-visible:shadow-[inset_0_0_0_2px_var(--accent-600)]")}>
         <span className="min-w-0 flex-1 truncate">{cur.name}</span>
         {cur.count && <span className="flex-none text-[11.5px] font-semibold text-faint">{cur.count}</span>}
