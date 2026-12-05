@@ -17,8 +17,9 @@ const headers = () => ({ Accept: "application/json", ...(env("ZALR_API_TOKEN") ?
 
 export const zalrEnabled = () => env("ZALR_LIVE", "1") !== "0";
 export const zalrState = { lines: [], txns: [], vendors: [], vendorPos: [], asOn: null, loadId: null, lastOk: null, lastCheck: null, error: "", stats: null, syncing: false };
-try { Object.assign(zalrState, JSON.parse(fs.readFileSync(CACHE, "utf8"))); zalrState.syncing = false; if (!zalrState.vendors?.length && zalrState.lines.length) { const vp = vendorsFrom(zalrState.lines, zalrState.txns); zalrState.vendors = vp.vendors; zalrState.vendorPos = vp.pos; } } catch { /* first run */ }
-const save = () => { fs.mkdirSync(path.dirname(CACHE), { recursive: true }); const { syncing, ...rest } = zalrState; fs.writeFileSync(CACHE, JSON.stringify(rest)); };
+/* bump when the shape of what we keep changes: an older saved copy is then ignored and SAP data is pulled again on start */
+const CACHE_VERSION = 3;
+const save = () => { fs.mkdirSync(path.dirname(CACHE), { recursive: true }); const { syncing, ...rest } = zalrState; fs.writeFileSync(CACHE, JSON.stringify({ ...rest, cacheVersion: CACHE_VERSION })); };
 
 /* SAP text → number ("1,234.50", "1234.50-" = negative) / ISO date / trimmed text */
 const num = (v) => { if (v === null || v === undefined || v === "") return 0; if (typeof v === "number") return v; let s = String(v).trim().replace(/,/g, ""); const neg = s.endsWith("-"); if (neg) s = s.slice(0, -1); const n = Number(s); return Number.isFinite(n) ? (neg ? -n : n) : 0; };
@@ -178,6 +179,16 @@ export async function refreshFromSap() {
 
 export const zalrMinutes = () => Math.max(1, Number(env("ZALR_SYNC_MINUTES", "5")) || 5);
 export const zalrLive = () => zalrEnabled() && zalrState.lines.length > 0;
+/** Last good copy from disk (only if it was written by this version of the code). */
+function loadCache() {
+  try {
+    const c = JSON.parse(fs.readFileSync(CACHE, "utf8"));
+    if (c.cacheVersion !== CACHE_VERSION) { console.log("[zalr] saved copy is from an older version: pulling fresh from ZALR"); return; }
+    Object.assign(zalrState, c, { syncing: false });
+  } catch { /* first run */ }
+}
+loadCache();
+
 export function scheduleZalr() {
   if (!zalrEnabled()) return;
   void syncZalr();
