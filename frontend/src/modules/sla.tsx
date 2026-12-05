@@ -16,6 +16,7 @@ import { addDays, dateShort, iso, pct } from "@/lib/format";
 import { useApp, useCollection, useSetting } from "@/lib/store";
 import { api, type TicketFeedStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { motion } from "motion/react";
 import { Alert, ArrowUpRight, CircleCheck, Clock, RefreshCw, Ticket as TicketIcon, UserRound } from "@/lib/icons";
 
 type StatusTab = "all" | "closed" | "overdue" | "open" | "hold";
@@ -179,7 +180,9 @@ export default function SlaView() {
     const c = all.filter(isClosed);
     const m = measured(all);
     return {
-      label: name, n: all.length, m, value: countMode ? all.length : rate(all),
+      label: name, n: all.length, m, value: countMode ? all.length : rate(all), sla: m ? rate(all) : null,
+      closed: c.length, open: all.filter((t) => isOpen(t) && !onHold(t)).length, hold: all.filter(onHold).length, overdue: all.filter(isOverdue).length,
+      avg: c.length ? c.reduce((a, t) => a + t.resolutionHrs, 0) / c.length : null,
       sub: `${all.length} tickets${countMode ? "" : ` · ${all.filter(isOverdue).length} overdue`} · ${all.filter(isOpen).length} open${c.length ? ` · avg ${(c.reduce((a, t) => a + t.resolutionHrs, 0) / c.length).toFixed(1)} h` : ""}${!countMode && !m ? " · nothing closed to measure" : ""}`,
     };
   }).sort((a, b) => (countMode ? b.n - a.n : Number(b.m > 0) - Number(a.m > 0) || b.n - a.n));
@@ -292,9 +295,37 @@ export default function SlaView() {
         </Panel>
         <Panel className="xl:col-span-6" title={countMode ? `${STATUS_LABEL[status]} by technician` : "SLA % by technician"} sub={`${techRows.length} technicians · ${label} · click a name for their tickets`} bodyClass="scroll-thin max-h-[560px] overflow-y-auto pr-1">
           {techRows.length ? (
-            <HBars data={techRows} format={(n) => (countMode ? n.toLocaleString("en-IN") : pct(n, 1))} max={countMode ? undefined : 100}
-              tone={countMode ? () => (status === "overdue" ? "#d0644f" : "var(--accent-700)") : (v) => (v >= target ? "var(--accent-700)" : v >= target - 10 ? "#e0a030" : "#d0644f")}
-              onRow={(name) => open$(`${name} · ${label}`, view.filter((t) => t.technician === name))} />
+            <ol className="grid gap-1">
+              {techRows.map((r, i) => {
+                const col = r.sla === null ? "var(--fg-faint)" : r.sla >= target ? "var(--accent-700)" : r.sla >= target - 10 ? "#e0a030" : "#d0644f";
+                const maxN = techRows[0] ? Math.max(...techRows.map((x) => x.n)) : 1;
+                const bar = countMode ? (r.n / Math.max(1, maxN)) * 100 : r.sla ?? 0;
+                const chip = (label: string, v: number | string, cls: string, title: string) => <span title={title} className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums", cls)}>{v}<span className="font-medium opacity-80">{label}</span></span>;
+                return (
+                  <li key={r.label}>
+                    <button type="button" onClick={() => open$(`${r.label} · ${label}`, view.filter((t) => t.technician === r.label))} className="row-hover grid w-full grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl px-2 py-2.5 text-left">
+                      <span className="text-[12px] font-semibold text-faint">{i + 1}</span>
+                      <span className="truncate text-[15.5px] font-semibold tracking-[-0.01em]">{r.label}</span>
+                      <span className="rounded-lg px-2 py-0.5 text-[15px] font-bold tabular-nums" style={{ color: col, background: `color-mix(in oklab, ${col} 12%, transparent)` }} title="SLA % (closed within SLA ÷ closed with an SLA)">
+                        {r.sla === null ? "—" : pct(r.sla, 1)}{countMode && <span className="ml-1 text-[11px] font-semibold text-muted">SLA</span>}
+                      </span>
+                      <span />
+                      <span className="col-span-2 grid gap-1.5">
+                        <span className="h-[5px] overflow-hidden rounded-full bg-[var(--line)]"><motion.span className="block h-full rounded-full" style={{ background: countMode ? (status === "overdue" ? "#d0644f" : "var(--accent-700)") : col }} initial={{ width: 0 }} animate={{ width: `${Math.min(100, bar)}%` }} transition={{ duration: 0.7, delay: Math.min(i, 15) * 0.02 }} /></span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {chip("total", r.n.toLocaleString("en-IN"), "bg-surface text-fg", "Tickets in this selection")}
+                          {chip("closed", r.closed, "bg-emerald-500/12 text-emerald-700", "Closed")}
+                          {chip("open", r.open, "bg-sky-500/12 text-sky-700", "Open (not on hold)")}
+                          {chip("on hold", r.hold, "bg-amber-500/15 text-amber-700", "On hold / waiting")}
+                          {r.overdue > 0 && chip("overdue", r.overdue, "bg-rose-500/12 text-rose-700", "SLA breached")}
+                          {r.avg !== null && <span className="text-[11px] text-faint">avg {r.avg.toFixed(1)} h</span>}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           ) : <p className="text-[13px] text-faint">No {STATUS_LABEL[status].toLowerCase()} in this selection.</p>}
         </Panel>
         <Panel className="xl:col-span-6" title={`${tagged ? "By application" : "By group"} · ${label}`} sub={`${appRows.length} ${tagged ? "applications" : "groups"}${countMode ? "" : " · pale = raised, dark = closed"}`} bodyClass="scroll-thin max-h-[560px] overflow-y-auto pr-1">
