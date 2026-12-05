@@ -6,15 +6,9 @@ import { cn } from "@/lib/utils";
 import { Check, Menu, Moon, Pencil, Sun, X } from "@/lib/icons";
 import { Avatar, pageV } from "@/components/ui/primitives";
 import { date, iso, TODAY } from "@/lib/format";
+import { ItLogoTile } from "@/components/brand/it-logo";
 
-function Logo() {
-  return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8 text-accent" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3.5" y="3.5" width="25" height="25" rx="8.5" />
-      <path d="M10 21v-4M16 21V11M22 21v-7" />
-    </svg>
-  );
-}
+const Logo = () => <ItLogoTile />;
 
 function Nav({ tab, go }: { tab: TabId; go: (t: TabId) => void }) {
   const groups = [...new Set(TABS.map((t) => t.group))];
