@@ -7,12 +7,13 @@ import { EditDialog } from "@/components/ui/edit-dialog";
 import { EditTools, PageHeader } from "@/components/ui/page";
 import { Panel, Pill, Progress, Segmented, Select } from "@/components/ui/primitives";
 import { Facts, Sheet } from "@/components/ui/sheet";
-import { seedVendorPOs, seedVendors, type Vendor, type VendorPO } from "@/data/zalr";
+import { seedTxns, seedVendorPOs, seedVendors, type Txn, type Vendor, type VendorPO } from "@/data/zalr";
+import { exportXlsx } from "@/components/ui/excel-import";
 import type { Field } from "@/lib/fields";
 import { date, daysTo, inr, pct } from "@/lib/format";
 import { useApp, useCollection } from "@/lib/store";
 import { api, type ZalrStatus } from "@/lib/api";
-import { Clock, Package, Star, Truck, Wallet, CircleCheck, RefreshCw } from "@/lib/icons";
+import { Clock, Package, Star, Truck, Wallet, CircleCheck, RefreshCw, Download } from "@/lib/icons";
 
 interface VRow extends Vendor { inv: number; poCount: number; orderValue: number; delivered: number; pending: number; openPOs: number; oldestDays: number; lastDelivery: string; rank: number }
 const LONG = 90;
@@ -32,6 +33,9 @@ export default function VendorsView() {
   const { edit, toast } = useApp();
   const vendors = useCollection<Vendor>("vendors", seedVendors);
   const pos = useCollection<VendorPO>("vendor_pos", seedVendorPOs);
+  const txns = useCollection<Txn>("budget_txn", seedTxns);
+  const [docType, setDocType] = useState("All");
+  const [invVendor, setInvVendor] = useState("All");
   const [view, setView] = useState<View>("all");
   const [cat, setCat] = useState("All");
   const [city, setCity] = useState("All");
@@ -49,12 +53,12 @@ export default function VendorsView() {
     let alive = true;
     const poll = async () => {
       try { const f = await api.zalrStatus(); if (!alive) return; setFeed(f);
-        if (f.lastOk && f.lastOk !== lastOk.current) { if (lastOk.current !== null || f.live) await Promise.all([vendors.refresh(), pos.refresh()]); lastOk.current = f.lastOk; } } catch { /* offline */ }
+        if (f.lastOk && f.lastOk !== lastOk.current) { if (lastOk.current !== null || f.live) await Promise.all([vendors.refresh(), pos.refresh(), txns.refresh()]); lastOk.current = f.lastOk; } } catch { /* offline */ }
     };
     void poll(); const id = window.setInterval(poll, 30_000);
     return () => { alive = false; window.clearInterval(id); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const checkNow = async () => { setBusy(true); try { const r = await api.zalrSync(); await Promise.all([vendors.refresh(), pos.refresh()]); setFeed(await api.zalrStatus()); toast(r.ok ? (r.changed ? "Vendors reloaded from ZALR" : "Already up to date with SAP") : `ZALR: ${r.error}`); } catch { toast("Couldn't reach the scorecard server"); } finally { setBusy(false); } };
+  const checkNow = async () => { setBusy(true); try { const r = await api.zalrSync(); await Promise.all([vendors.refresh(), pos.refresh(), txns.refresh()]); setFeed(await api.zalrStatus()); toast(r.ok ? (r.changed ? "Vendors reloaded from ZALR" : "Already up to date with SAP") : `ZALR: ${r.error}`); } catch { toast("Couldn't reach the scorecard server"); } finally { setBusy(false); } };
   const val = (p: VendorPO) => (gst ? p.valueGst ?? p.value : p.value), dlv = (p: VendorPO) => (gst ? p.deliveredGst ?? p.delivered : p.delivered);
 
   const all: VRow[] = useMemo(() => {
@@ -90,6 +94,23 @@ export default function VendorsView() {
   const basePos = pos.rows.filter((p) => baseIds.has(p.vendorId) && dlv(p) < val(p) - 0.5);
   const bucket = (lo: number, hi: number) => basePos.filter((p) => { const d = -daysTo(p.poDate); return d >= lo && d <= hi; });
   const buckets = [["0–30 days", 0, 30], ["31–90 days", 31, 90], ["91–180 days", 91, 180], ["180+ days", 181, 99999]] as const;
+
+  /* ZALR "Total Actual Invoice Details": same columns as the SAP list */
+  const invoices = useMemo(() => txns.rows.filter((t) => t.ord === undefined && t.docNo !== undefined).sort((a, b) => (b.date || "").localeCompare(a.date || "")), [txns.rows]);
+  const invView = invoices.filter((t) => (docType === "All" || t.docType === docType) && (invVendor === "All" || (t.vendor || "—") === invVendor));
+  const inv = (t: Txn) => (gst ? t.amount : t.amountBasic ?? t.amount);
+  const invFields: Field<Txn>[] = [
+    { key: "wbs", label: "WBS" }, { key: "category", label: "WBS description" }, { key: "purchasingGroup", label: "Pur. group", hide: true }, { key: "pgName", label: "PG name" },
+    { key: "vendorCode", label: "Vendor/Supplier" }, { key: "vendor", label: "Vendor name" }, { key: "docType", label: "Doc. type" }, { key: "docNo", label: "Document no." },
+    { key: "docDate", label: "Document date", render: (t) => date(t.docDate ?? "") }, { key: "poNo", label: "PO no." }, { key: "item", label: "Item" }, { key: "header", label: "Header text" },
+    { key: "date", label: "Posting date", render: (t) => date(t.date) },
+    { key: "amount", label: "Total actual amount", align: "right", render: (t) => <span className={t.amount < 0 ? "text-bad" : ""}>{inr(t.amount, false)}</span> },
+    { key: "amountBasic", label: "Basic value", align: "right", render: (t) => inr(t.amountBasic ?? 0, false) }, { key: "taxValue", label: "Tax value", align: "right", hide: true, render: (t) => inr(t.taxValue ?? 0, false) },
+    { key: "withTax", label: "Total with tax", align: "right", hide: true, render: (t) => inr(t.withTax ?? 0, false) },
+    { key: "glCode", label: "GL code", hide: true }, { key: "gl", label: "GL description", hide: true }, { key: "taxCode", label: "Tax code", hide: true }, { key: "invoiceNo", label: "Invoice no.", hide: true },
+    { key: "refText", label: "Ref. text", hide: true }, { key: "assignment", label: "Assignment", hide: true }, { key: "companyCode", label: "Company code", hide: true }, { key: "year", label: "Year", hide: true },
+  ];
+  const invTotal = invView.reduce((a, t) => a + inv(t), 0);
 
   return (
     <>
@@ -130,6 +151,16 @@ export default function VendorsView() {
       <Panel title="Vendors" sub={`${rows.length} vendors · ★ = highest order value · click a vendor for its POs`}>
         <DataTable fields={fields} rows={rows} onRow={setSel} rowClass={(v) => (v.oldestDays > 180 ? "bg-bad-soft/40" : "")} />
       </Panel>
+      {(live || invoices.length > 0) && (
+        <Panel title="Total actual invoice details" sub={`SAP ZALR · Non-Project · purchasing group IT · ${invView.length.toLocaleString("en-IN")} postings · ${inr(invTotal)} ${gst ? "total actual" : "basic value"}`}
+          action={<button type="button" className="btn btn-sm" onClick={() => exportXlsx("Total actual invoice details", invFields.map((f) => ({ ...f, hide: false, render: undefined })), invView)}><Download size={14} /> Export to Excel</button>}>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Select label="Document type" value={docType} onChange={setDocType} options={[{ value: "All", label: "All document types" }, ...[...new Set(invoices.map((t) => t.docType ?? ""))].filter(Boolean).sort().map((d) => ({ value: d, label: `${d} · ${invoices.filter((t) => t.docType === d).length}` }))]} />
+            <Select label="Vendor" value={invVendor} onChange={setInvVendor} options={[{ value: "All", label: "All vendors" }, ...[...new Set(invoices.map((t) => t.vendor || "—"))].sort().map((v) => ({ value: v, label: v }))]} />
+          </div>
+          <DataTable fields={invFields} rows={invView} pageSize={25} dense onRow={(t) => { const v = all.find((x) => x.vendor === t.vendor); if (v) setSel(v); }} />
+        </Panel>
+      )}
       <Sheet open={!!drill} onClose={() => setDrill(null)} title={drill?.title ?? ""} sub={drill && `${drill.rows.length} vendors`} wide>
         {drill && <DataTable fields={fields} rows={drill.rows} onRow={(v) => { setDrill(null); setSel(v); }} dense />}
       </Sheet>
@@ -142,6 +173,10 @@ export default function VendorsView() {
                 ["Oldest open PO", sel.openPOs ? `${sel.oldestDays} days` : "—"], ["Last delivery", date(sel.lastDelivery)], ...(live ? [["Invoiced (actual)", inr(sel.inv, false)] as [string, string]] : [])]} />
               {sel.oldestDays > LONG && <p className="rounded-2xl bg-warn-soft p-3 text-[13px] text-warn">{p.filter((x) => dlv(x) < val(x) - 0.5 && -daysTo(x.poDate) > LONG).length} PO(s) open for more than {LONG} days. Follow up with the vendor or short-close in SAP.</p>}
               <DataTable fields={poFields} rows={p} dense search={p.length > 10} edit={edit && !live} onEdit={setEditingPo} />
+              {live && (() => { const iv = invoices.filter((t) => t.vendor === sel.vendor); return iv.length ? (<>
+                <h3 className="text-[14px] font-semibold">Actual postings ({iv.length}) · {inr(iv.reduce((a, t) => a + inv(t), 0), false)}</h3>
+                <DataTable fields={invFields.filter((f) => !["vendor", "vendorCode", "pgName", "purchasingGroup"].includes(f.key))} rows={iv} dense pageSize={15} search={iv.length > 10} />
+              </>) : null; })()}
             </>
           );
         })()}

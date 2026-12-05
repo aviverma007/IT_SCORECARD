@@ -79,16 +79,25 @@ export function toScorecard(rows) {
       description: txt(r.TXZ01), gl: txt(r.TXT50), docType: txt(r.BSART), vendorCode: id(r.LIFNR), plant: txt(r.NAME1) || l.plant, ord: r2(ord), ordGst: r2(num(r.ORD_INC)), del: r2(del), delGst: r2(num(r.DEL_INC)),
       amount: r2(num(r.ORD_INC)), amountBasic: r2(ord), stillToDeliver: r2(ord - del), type: ord - del > 0.5 ? "PO" : "PO delivered", source: "zalr" });
   }
+  // Total Actual Invoice Details: every posting on an IT WBS, plus any posting whose own purchasing group is IT
+  const itRow = (r) => (head ? false : txt(r.EKNAM).toLowerCase() === pgrp || txt(r.EKGRP).toLowerCase() === pgrp);
   by.np_total_actual.forEach((r, i) => {
     const l = lines.get(wbsKey(r.PSPNR));
-    if (!l?.hasBudget) return;
+    if (!l && !itRow(r)) return;
     const d = day(r.BUDAT) || day(r.BLDAT);
     const gst = num(r.HSL), basic = num(r.BASIC), isPo = txt(r.BLART) === "WE";
-    if (isPo) l.poBasic += basic;
-    const m = fyMonth(d);
-    if (m >= 0) { l.monthly[m] += gst; l.monthlyBasic[m] += basic; }
-    txns.push({ id: `AC-${id(r.BELNR)}-${txt(r.GJAHR)}-${i}`, wbs: l.wbs, category: l.category, poNo: id(r.EBELN) || id(r.BELNR), docNo: id(r.BELNR), docType: txt(r.BLART), vendor: txt(r.V_NAME),
-      date: d, description: txt(r.SGTXT) || txt(r.BKTXT) || txt(r.TXT50), gl: txt(r.TXT50), vendorCode: id(r.LIFNR), amount: r2(gst), amountBasic: r2(basic), invoiceNo: txt(r.XBLNR), type: isPo ? "Invoice" : "Non-PO actual", source: "zalr" });
+    if (l?.hasBudget) {
+      if (isPo) l.poBasic += basic;
+      const m = fyMonth(d);
+      if (m >= 0) { l.monthly[m] += gst; l.monthlyBasic[m] += basic; }
+    }
+    txns.push({ id: `AC-${id(r.BELNR)}-${txt(r.GJAHR)}-${i}`, wbs: l?.wbs ?? txt(r.PSPNR), category: l?.category ?? (txt(r.POST1) || txt(r.PSPNR)), inScope: !!l?.hasBudget,
+      poNo: id(r.EBELN), item: id(r.EBELP), docNo: id(r.BELNR), docType: txt(r.BLART), docDate: day(r.BLDAT), date: d,
+      vendor: txt(r.V_NAME), vendorCode: id(r.LIFNR), purchasingGroup: txt(r.EKGRP), pgName: txt(r.EKNAM),
+      header: txt(r.BKTXT), description: txt(r.BKTXT) || txt(r.SGTXT) || txt(r.TXT50), refText: txt(r.SGTXT), assignment: txt(r.ZUONR),
+      glCode: id(r.RACCT), gl: txt(r.TXT50), profitCenter: id(r.PRCTR_R), busTransaction: txt(r.VRGNG), taxCode: txt(r.MWSKZ),
+      amount: r2(gst), amountBasic: r2(basic), taxValue: r2(num(r.TAX_AMT)), withTax: r2(num(r.GST_AMT)), year: txt(r.GJAHR), companyCode: txt(r.RBUKRS), invoiceNo: txt(r.XBLNR),
+      type: isPo ? "Invoice" : "Non-PO actual", source: "zalr" });
   });
   const R = (o, keys) => { for (const k of keys) o[k] = r2(o[k]); return o; };
   const out = [...lines.values()].map((l) => R({ ...l, monthly: l.monthly.map(r2), monthlyBasic: l.monthlyBasic.map(r2) },

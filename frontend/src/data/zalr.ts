@@ -17,7 +17,9 @@ export interface BudgetLine {
 export interface Txn {
   id: string; category: string; poNo: string; vendor: string; date: string; description: string; amount: number; type: "PO" | "Invoice" | "PO delivered" | "Non-PO actual";
   /* live from SAP ZALR: */ wbs?: string; amountBasic?: number; delivered?: number; stillToDeliver?: number; docNo?: string; docType?: string; invoiceNo?: string; item?: string;
-  /* PO lines: */ ord?: number; ordGst?: number; del?: number; delGst?: number; gl?: string;
+  /* PO lines: */ ord?: number; ordGst?: number; del?: number; delGst?: number; gl?: string; vendorCode?: string; plant?: string;
+  /* actual postings (ZALR Total Actual Invoice Details): */ docDate?: string; header?: string; purchasingGroup?: string; pgName?: string; glCode?: string; refText?: string; assignment?: string;
+  profitCenter?: string; busTransaction?: string; taxCode?: string; taxValue?: number; withTax?: number; year?: string; companyCode?: string; inScope?: boolean;
 }
 
 const CATS: [string, string, number, string][] = [
