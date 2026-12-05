@@ -16,8 +16,8 @@ const base = () => env("ZALR_API", "http://127.0.0.1:5002").replace(/\/$/, "");
 const headers = () => ({ Accept: "application/json", ...(env("ZALR_API_TOKEN") ? { "X-PDRN-Token": env("ZALR_API_TOKEN") } : {}) });
 
 export const zalrEnabled = () => env("ZALR_LIVE", "1") !== "0";
-export const zalrState = { lines: [], txns: [], asOn: null, loadId: null, lastOk: null, lastCheck: null, error: "", stats: null, syncing: false };
-try { Object.assign(zalrState, JSON.parse(fs.readFileSync(CACHE, "utf8"))); zalrState.syncing = false; } catch { /* first run */ }
+export const zalrState = { lines: [], txns: [], vendors: [], vendorPos: [], asOn: null, loadId: null, lastOk: null, lastCheck: null, error: "", stats: null, syncing: false };
+try { Object.assign(zalrState, JSON.parse(fs.readFileSync(CACHE, "utf8"))); zalrState.syncing = false; if (!zalrState.vendors?.length && zalrState.lines.length) { const vp = vendorsFrom(zalrState.lines, zalrState.txns); zalrState.vendors = vp.vendors; zalrState.vendorPos = vp.pos; } } catch { /* first run */ }
 const save = () => { fs.mkdirSync(path.dirname(CACHE), { recursive: true }); const { syncing, ...rest } = zalrState; fs.writeFileSync(CACHE, JSON.stringify(rest)); };
 
 /* SAP text → number ("1,234.50", "1234.50-" = negative) / ISO date / trimmed text */
@@ -76,7 +76,7 @@ export function toScorecard(rows) {
     if (!l) continue;
     const ord = num(r.ORD_EXC), del = num(r.DEL_EXC);
     txns.push({ id: `PO-${id(r.EBELN)}-${id(r.EBELP)}-${l.id}`, wbs: l.wbs, category: l.category, poNo: id(r.EBELN), item: id(r.EBELP), vendor: txt(r.V_NAME), date: day(r.BEDAT),
-      description: txt(r.TXZ01), gl: txt(r.TXT50), docType: txt(r.BSART), ord: r2(ord), ordGst: r2(num(r.ORD_INC)), del: r2(del), delGst: r2(num(r.DEL_INC)),
+      description: txt(r.TXZ01), gl: txt(r.TXT50), docType: txt(r.BSART), vendorCode: id(r.LIFNR), plant: txt(r.NAME1) || l.plant, ord: r2(ord), ordGst: r2(num(r.ORD_INC)), del: r2(del), delGst: r2(num(r.DEL_INC)),
       amount: r2(num(r.ORD_INC)), amountBasic: r2(ord), stillToDeliver: r2(ord - del), type: ord - del > 0.5 ? "PO" : "PO delivered", source: "zalr" });
   }
   by.np_total_actual.forEach((r, i) => {
@@ -88,7 +88,7 @@ export function toScorecard(rows) {
     const m = fyMonth(d);
     if (m >= 0) { l.monthly[m] += gst; l.monthlyBasic[m] += basic; }
     txns.push({ id: `AC-${id(r.BELNR)}-${txt(r.GJAHR)}-${i}`, wbs: l.wbs, category: l.category, poNo: id(r.EBELN) || id(r.BELNR), docNo: id(r.BELNR), docType: txt(r.BLART), vendor: txt(r.V_NAME),
-      date: d, description: txt(r.SGTXT) || txt(r.BKTXT) || txt(r.TXT50), gl: txt(r.TXT50), amount: r2(gst), amountBasic: r2(basic), invoiceNo: txt(r.XBLNR), type: isPo ? "Invoice" : "Non-PO actual", source: "zalr" });
+      date: d, description: txt(r.SGTXT) || txt(r.BKTXT) || txt(r.TXT50), gl: txt(r.TXT50), vendorCode: id(r.LIFNR), amount: r2(gst), amountBasic: r2(basic), invoiceNo: txt(r.XBLNR), type: isPo ? "Invoice" : "Non-PO actual", source: "zalr" });
   });
   const R = (o, keys) => { for (const k of keys) o[k] = r2(o[k]); return o; };
   const out = [...lines.values()].map((l) => R({ ...l, monthly: l.monthly.map(r2), monthlyBasic: l.monthlyBasic.map(r2) },
@@ -97,6 +97,44 @@ export function toScorecard(rows) {
   return { lines: out, txns, stats: { rows: rows.length, summaryRows: by.np_summary.length, poLines: txns.filter((t) => t.ord !== undefined).length, postings: txns.filter((t) => t.ord === undefined).length,
     heads: [...new Set(by.np_summary.map((r) => txt(r.LVL2_DESC)))].filter(Boolean), groups: [...new Set(by.np_summary.map((r) => txt(r.EKNAM)))].filter(Boolean),
     views: Object.entries(up.reduce((m, r) => ((m[view(r) || "?"] = (m[view(r) || "?"] ?? 0) + 1), m), {})).map(([k, n]) => `${k} ${n}`) } };
+}
+
+/** Vendors and their POs for the Vendor management tab, from the same IT PO lines and postings. */
+// keyed by vendor name: PO lines and postings don't always both carry the vendor code
+const vkey = (name) => `V_${txt(name).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 48) || "UNKNOWN"}`;
+export function vendorsFrom(lines, txns) {
+  const plantOf = new Map(lines.map((l) => [l.wbs, l.plant || l.costCenter]));
+  const pos = new Map(), vend = new Map();
+  const V = (name, code) => {
+    const k = vkey(name);
+    if (vend.has(k)) { const v = vend.get(k); if (code && v.vendorCode === "—") v.vendorCode = code; return v; }
+    if (!vend.has(k)) vend.set(k, { id: k, vendor: txt(name) || "Unknown vendor", vendorCode: code || "—", category: "", city: "", contact: "", rating: 0, invoiced: 0, invoicedBasic: 0, _wbs: new Map(), _plant: new Map(), source: "zalr" });
+    return vend.get(k);
+  };
+  for (const t of txns) {
+    if (t.ord === undefined) continue;
+    const v = V(t.vendor, t.vendorCode);
+    const k = `${t.poNo}|${v.id}`;
+    const p = pos.get(k) ?? { id: k, vendorId: v.id, poNo: t.poNo, poDate: t.date, description: t.description, value: 0, delivered: 0, valueGst: 0, deliveredGst: 0, lines: 0, wbs: [], lastDelivery: "", source: "zalr" };
+    p.value += t.ord; p.delivered += t.del ?? 0; p.valueGst += t.ordGst ?? t.ord; p.deliveredGst += t.delGst ?? t.del ?? 0; p.lines++;
+    if (t.date && (!p.poDate || t.date < p.poDate)) p.poDate = t.date;
+    if (!p.wbs.includes(t.category)) p.wbs.push(t.category);
+    pos.set(k, p);
+    v._wbs.set(t.category, (v._wbs.get(t.category) ?? 0) + t.ord);
+    const pl = t.plant || plantOf.get(t.wbs) || ""; if (pl) v._plant.set(pl, (v._plant.get(pl) ?? 0) + t.ord);
+  }
+  const byPo = new Map(); for (const p of pos.values()) (byPo.get(p.poNo) ?? byPo.set(p.poNo, []).get(p.poNo)).push(p);
+  for (const t of txns) {
+    if (t.ord !== undefined || !t.vendor) continue;
+    const v = V(t.vendor, t.vendorCode);
+    v.invoiced += t.amount; v.invoicedBasic += t.amountBasic ?? t.amount;
+    if (t.type === "Invoice" && t.poNo) for (const p of byPo.get(t.poNo) ?? []) if (p.vendorId === v.id && (!p.lastDelivery || t.date > p.lastDelivery)) p.lastDelivery = t.date;
+  }
+  const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  const vendors = [...vend.values()].map(({ _wbs, _plant, ...v }) => ({ ...v, category: top(_wbs) || "Non-PO only", city: top(_plant) || "—", invoiced: r2(v.invoiced), invoicedBasic: r2(v.invoicedBasic) }));
+  const poList = [...pos.values()].map((p) => ({ ...p, value: r2(p.value), delivered: r2(p.delivered), valueGst: r2(p.valueGst), deliveredGst: r2(p.deliveredGst),
+    description: p.lines > 1 ? `${p.description} (+${p.lines - 1} lines)` : p.description }));
+  return { vendors, pos: poList };
 }
 
 /** Check the VendorGlobe API; pull and rebuild only when SAP has a new load (or force). */
@@ -110,7 +148,8 @@ export async function syncZalr({ force = false } = {}) {
     const ans = await getJson(`${base()}/zalr_np/rows`);
     const { lines, txns, stats } = toScorecard(ans.rows ?? []);
     if (!lines.length) throw new Error(`no IT WBS in ZALR (${stats.rows} rows; views: ${stats.views.join(", ")}; purchasing groups seen: ${stats.groups.slice(0, 12).join(", ") || "none"})`);
-    Object.assign(zalrState, { lines, txns, stats, asOn: ans.asOn ?? null, loadId: ans.loadId ?? loadId, lastOk: new Date().toISOString(), error: "" });
+    const vp = vendorsFrom(lines, txns);
+    Object.assign(zalrState, { lines, txns, vendors: vp.vendors, vendorPos: vp.pos, stats, asOn: ans.asOn ?? null, loadId: ans.loadId ?? loadId, lastOk: new Date().toISOString(), error: "" });
     save();
     console.log(`[zalr] IT budget: ${lines.length} WBS, ${txns.length} PO lines + postings (SAP load ${zalrState.loadId}, as on ${zalrState.asOn})`);
     return { ok: true, changed: true, count: lines.length, txns: txns.length };

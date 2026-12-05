@@ -45,12 +45,12 @@ app.post("/api/sync/tickets", guard, wrap(async (req, res) => res.json(await syn
 
 /* ── IT budget: live from SAP ZALR via the VendorGlobe API ─────────────── */
 app.get("/api/zalr/status", (_req, res) => {
-  const { lines, txns, ...st } = zalrState;
-  res.json({ ...st, enabled: zalrEnabled(), live: zalrLive(), everyMinutes: zalrMinutes(), count: lines.length, txns: txns.length });
+  const { lines, txns, vendors, vendorPos, ...st } = zalrState;
+  res.json({ ...st, enabled: zalrEnabled(), live: zalrLive(), everyMinutes: zalrMinutes(), count: lines.length, txns: txns.length, vendors: vendors.length, vendorPos: vendorPos.length });
 });
 app.post("/api/sync/zalr-live", guard, wrap(async (req, res) => res.json(await syncZalr({ force: true }))));
 app.post("/api/zalr/sap-refresh", guard, wrap(async (_req, res) => res.json(await refreshFromSap())));
-const FEED = { budget: () => zalrState.lines, budget_txn: () => zalrState.txns };
+const FEED = { budget: () => zalrState.lines, budget_txn: () => zalrState.txns, vendors: () => zalrState.vendors, vendor_pos: () => zalrState.vendorPos };
 
 // Starting data shipped in the repo: saved into the store the first time a module is read empty.
 const SEEDS = { applications: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/src/data/applications.json") };

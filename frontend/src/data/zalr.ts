@@ -73,8 +73,8 @@ export function seedTxns(): Txn[] {
   return out;
 }
 
-export interface Vendor { id: string; vendor: string; vendorCode: string; category: string; city: string; contact: string; rating: number }
-export interface VendorPO { id: string; vendorId: string; poNo: string; poDate: string; description: string; value: number; delivered: number; lastDelivery: string }
+export interface Vendor { id: string; vendor: string; vendorCode: string; category: string; city: string; contact: string; rating: number; invoiced?: number; invoicedBasic?: number; source?: string }
+export interface VendorPO { id: string; vendorId: string; poNo: string; poDate: string; description: string; value: number; delivered: number; lastDelivery: string; valueGst?: number; deliveredGst?: number; lines?: number; wbs?: string[]; source?: string }
 
 export function seedVendors(): Vendor[] {
   const cats = ["Hardware", "Servers", "Peripherals", "Distribution", "Cloud", "Telecom", "Security", "CCTV", "Peripherals", "Software", "Power", "Network", "Backup", "Printers", "Services", "Licensing", "Hosting", "Civil / infra", "Printers", "Cabling", "Security", "Consulting"];
