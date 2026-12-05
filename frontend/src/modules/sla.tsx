@@ -18,10 +18,10 @@ import { api, type TicketFeedStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Alert, ArrowUpRight, CircleCheck, Clock, RefreshCw, Ticket as TicketIcon, UserRound } from "@/lib/icons";
 
-type StatusTab = "all" | "closed" | "overdue" | "open";
+type StatusTab = "all" | "closed" | "overdue" | "open" | "hold";
 type StreamTab = "all" | Stream;
 type Facet = "stream" | "tech" | "prio" | "cat" | "group" | "app";
-const STATUS_LABEL: Record<StatusTab, string> = { all: "All tickets", closed: "Closed tickets", overdue: "Overdue tickets", open: "Open tickets" };
+const STATUS_LABEL: Record<StatusTab, string> = { all: "All tickets", closed: "Closed tickets", overdue: "Overdue tickets", open: "Open tickets", hold: "On hold tickets" };
 const PRI_ORDER = ["Urgent", "High", "Medium", "Low"];
 const PRI_TONE: Record<string, Tone> = { Urgent: "bad", High: "warn", Medium: "info", Low: "muted" };
 
@@ -41,7 +41,8 @@ function StreamTag({ t }: { t: Ticket }) {
   const tag = STREAM_TAG[streamOf(t)];
   return <span className={`mr-1.5 inline-block rounded-[5px] px-1.5 py-px align-[1px] text-[10px] font-bold tracking-[0.04em] ${tag.cls}`}>{tag.text}</span>;
 }
-const byStatus = (s: StatusTab, rows: Ticket[]) => rows.filter((t) => s === "all" || (s === "closed" ? isClosed(t) : s === "overdue" ? isOverdue(t) : isOpen(t)));
+const onHold = (t: Ticket) => t.status === "On Hold";
+const byStatus = (s: StatusTab, rows: Ticket[]) => rows.filter((t) => s === "all" || (s === "closed" ? isClosed(t) : s === "overdue" ? isOverdue(t) : s === "hold" ? onHold(t) : isOpen(t)));
 
 export default function SlaView() {
   const { edit, toast } = useApp();
@@ -135,10 +136,10 @@ export default function SlaView() {
   const scoped = useMemo(() => base.filter((x) => pass(x)).map(({ t }) => t), [base, stream, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
   /* open tickets are a backlog: count every ticket open right now, whatever its created date (other filters still apply) */
   const backlog = useMemo(() => withStream.filter((x) => isOpen(x.t) && pass(x)).map(({ t }) => t), [withStream, stream, tech, prio, cat, grp, appF]); // eslint-disable-line react-hooks/exhaustive-deps
-  const view = useMemo(() => (status === "open" ? backlog : byStatus(status, scoped)), [status, scoped, backlog]);
+  const view = useMemo(() => (status === "open" ? backlog : status === "hold" ? backlog.filter(onHold) : byStatus(status, scoped)), [status, scoped, backlog]);
   /* the status toggle narrows the dropdowns and type counts too: Open = every open ticket (any date), others = in period */
-  const statusOk = (t: Ticket) => status === "all" || (status === "closed" ? isClosed(t) : status === "overdue" ? isOverdue(t) : isOpen(t));
-  const domain = useMemo(() => (status === "open" ? withStream : base).filter((x) => statusOk(x.t)), [status, withStream, base]); // eslint-disable-line react-hooks/exhaustive-deps
+  const statusOk = (t: Ticket) => status === "all" || (status === "closed" ? isClosed(t) : status === "overdue" ? isOverdue(t) : status === "hold" ? onHold(t) : isOpen(t));
+  const domain = useMemo(() => (status === "open" || status === "hold" ? withStream : base).filter((x) => statusOk(x.t)), [status, withStream, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const facet = (f: Facet, key: (t: Ticket) => string, current: string, all: string, order?: string[]) => {
     const n = new Map<string, number>();
     for (const x of domain) if (pass(x, f)) { const k = key(x.t) || "—"; n.set(k, (n.get(k) ?? 0) + 1); }
@@ -160,6 +161,7 @@ export default function SlaView() {
   const olderOpen = backlog.filter((t) => !inPeriod(t.createdAt, period)).length;
   const openOverdue = open.filter(isOverdue);
   const unassigned = open.filter((t) => t.technician === "Unassigned");
+  const held = open.filter(onHold);
   const cancelled = scoped.filter((t) => t.status === "Cancelled");
   const slaPct = rate(scoped);
   const avgRes = closed.length ? closed.reduce((a, t) => a + t.resolutionHrs, 0) / closed.length : 0;
@@ -171,7 +173,7 @@ export default function SlaView() {
   const prevSla = measured(prevRows) ? rate(prevRows) : slaPct;
 
   /* charts follow the status toggle: SLA % for all/closed, counts for open/overdue */
-  const countMode = status === "open" || status === "overdue";
+  const countMode = status === "open" || status === "overdue" || status === "hold";
   const techRows = uniq(view, (t) => t.technician).map((name) => {
     const all = view.filter((t) => t.technician === name);
     const c = all.filter(isClosed);
@@ -255,14 +257,14 @@ export default function SlaView() {
         <div className={cn("grid rounded-[20px]", ring("closed"))}><KpiTile tone="mint" icon={CircleCheck} label="Closed" value={closed.length} sub={`${met.length} of ${closedSla.length} within SLA`} onClick={() => open$("Closed tickets", closed)} /></div>
         <div className={cn("grid rounded-[20px]", ring("overdue"))}><KpiTile tone="coral" icon={Alert} label="Overdue" value={overdue.length} sub={`${openOverdue.length} still open`} onClick={() => open$("Overdue (SLA breached)", overdue)} /></div>
         <KpiTile tone="lemon" icon={Clock} label="Avg resolution" value={avgRes} format={(n) => `${n.toFixed(1)} h`} sub={`median ${median.toFixed(1)} h`} onClick={() => open$("Closed tickets, slowest first", [...closed].sort((a, b) => b.resolutionHrs - a.resolutionHrs))} />
-        <div className={cn("grid rounded-[20px]", ring("open"))}><KpiTile tone="lilac" icon={UserRound} label="Open now" value={open.length} sub={`${unassigned.length} unassigned${olderOpen ? ` · ${olderOpen} raised earlier` : ""}`} onClick={() => open$("Open & on hold (any date)", [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))} /></div>
+        <div className={cn("grid rounded-[20px]", ring(status === "hold" ? "hold" : "open"))}><KpiTile tone="lilac" icon={UserRound} label="Open now" value={open.length} sub={`${held.length} on hold · ${unassigned.length} unassigned${olderOpen ? ` · ${olderOpen} raised earlier` : ""}`} onClick={() => open$("Open & on hold (any date)", [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))} /></div>
       </KpiRow>
 
       <div className="card sticky top-[60px] z-30 flex flex-wrap items-center gap-3 px-3 py-2.5">
         <span className="px-1 text-[12.5px] font-semibold text-muted">Charts and list show</span>
         <Segmented label="Ticket status" value={status} onChange={pickStatus}
-          items={[{ id: "all", label: "All" }, { id: "closed", label: "Closed" }, { id: "overdue", label: "Overdue" }, { id: "open", label: "Open" }]}
-          counts={{ all: scoped.length, closed: closed.length, overdue: overdue.length, open: open.length }} />
+          items={[{ id: "all", label: "All" }, { id: "closed", label: "Closed" }, { id: "overdue", label: "Overdue" }, { id: "open", label: "Open" }, { id: "hold", label: "On hold" }]}
+          counts={{ all: scoped.length, closed: closed.length, overdue: overdue.length, open: open.length, hold: held.length }} />
         <span className="text-[12.5px] text-faint">{view.length.toLocaleString("en-IN")} {STATUS_LABEL[status].toLowerCase()}{stream !== "all" ? ` · ${stream}` : ""}</span>
       </div>
 
